@@ -112,7 +112,16 @@ public class SonoBusService extends Service {
             notificationBuilder.setVisibility(NotificationCompat.VISIBILITY_PUBLIC);
         }
         
-        startForeground(1555, notificationBuilder.build());
+        // Keep the existing lifecycle; request recording only after user permission.
+        if (android.os.Build.VERSION.SDK_INT >= 30) {
+            int types = android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK;
+            if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                types |= android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE;
+            }
+            startForeground(1555, notificationBuilder.build(), types);
+        } else {
+            startForeground(1555, notificationBuilder.build());
+        }
         
     }
     

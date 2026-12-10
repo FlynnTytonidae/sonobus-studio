@@ -444,6 +444,10 @@ public:
 
 
         if (!doHeadless) {
+#if JUCE_ANDROID
+            // Compact Android layout; apply before creating any component peers.
+            Desktop::getInstance().setGlobalScaleFactor (0.90f);
+#endif
             mainWindow.reset (createWindow());
 
 #if JUCE_STANDALONE_FILTER_WINDOW_USE_KIOSK_MODE

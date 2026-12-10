@@ -6,6 +6,9 @@ on:
     branches: [main]
     paths:
       - '.github/workflows/android-baseline.yml'
+      - 'Source/**'
+      - 'mobile/**'
+      - 'deps/**'
 
 permissions:
   contents: read
@@ -65,6 +68,6 @@ jobs:
       - name: Upload test APK
         uses: actions/upload-artifact@v4
         with:
-          name: SonoBus-Studio-ARM64-baseline
+          name: SonoBus-Studio-ARM64-test-${{ github.run_number }}
           path: mobile/Builds/Android/app/build/outputs/apk/**/*.apk
           if-no-files-found: error
