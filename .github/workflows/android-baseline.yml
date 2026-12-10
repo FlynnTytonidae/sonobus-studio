@@ -1,0 +1,65 @@
+name: Android ARM64 baseline
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/android-baseline.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install Android build tools
+        run: |
+          sdkmanager "platforms;android-33" "build-tools;33.0.2" "ndk;22.0.7026061" "cmake;3.22.1"
+      - name: Prepare isolated test build
+        working-directory: mobile/Builds/Android
+        run: |
+          bash fixup.sh
+          printf 'sdk.dir=%s\n' "$ANDROID_HOME" > local.properties
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          p = Path('app/build.gradle')
+          s = p.read_text()
+          # Use Android's standard debug signing for the first smoke test.
+          # The upstream signing configuration requires a developer-owned key.
+          s, n = re.subn(r'    signingConfigs \{.*?\n    \}\n', '', s, count=1, flags=re.S)
+          assert n == 1
+          s = s.replace('signingConfigs.juceSigning', 'signingConfigs.debug')
+          s = s.replace('applicationId "com.sonosaurus.sonobus"', 'applicationId "com.sonosaurus.sonobus.studio"')
+          s = s.replace('ndkVersion "22.0.7026061"', '')
+          s = s.replace('25.2.9519653', '22.0.7026061')
+          s = s.replace('release_ {\n', 'release_ {\n            ndk { abiFilters "arm64-v8a" }\n', 1)
+          p.write_text(s)
+          p = Path('app/src/main/AndroidManifest.xml')
+          s = p.read_text().replace('android:name="SonoBusService"', 'android:name="com.sonosaurus.sonobus.SonoBusService"')
+          s = s.replace('android:authorities="com.sonosaurus.sonobus.sharingcontentprovider"', 'android:authorities="com.sonosaurus.sonobus.studio.sharingcontentprovider"')
+          p.write_text(s)
+          for p in Path('app/src').rglob('string.xml'):
+              p.write_text(p.read_text().replace('>SonoBus<', '>SonoBus Studio<'))
+          PY
+      - name: Build optimized ARM64 APK
+        working-directory: mobile/Builds/Android
+        env:
+          CMAKE_BUILD_PARALLEL_LEVEL: '2'
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon --max-workers=2 --stacktrace assembleRelease
+      - name: Upload test APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: SonoBus-Studio-ARM64-baseline
+          path: mobile/Builds/Android/app/build/outputs/apk/**/*.apk
+          if-no-files-found: error
