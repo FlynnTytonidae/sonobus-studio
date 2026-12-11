@@ -88,12 +88,16 @@ private:
 namespace juce {
 
 void JNICALL studioNotificationActionJni (JNIEnv*, jobject, jint, jlong);
+void JNICALL studioPhoneSamplesJni (JNIEnv*, jobject, jshortArray, jint);
+void JNICALL studioPhoneActiveJni (JNIEnv*, jobject, jboolean);
 
 #define JNI_CLASS_MEMBERS(METHOD, STATICMETHOD, FIELD, STATICFIELD, CALLBACK) \
     METHOD (setForegroundServiceActive,     "setForegroundServiceActive", "(Z)V") \
     METHOD (updateStudioNotification, "updateStudioNotification", "(Ljava/lang/String;IZZJ)V") \
     METHOD (updateStudioMedia, "updateStudioMedia", "(Ljava/lang/String;ZJJ)V") \
-    CALLBACK (studioNotificationActionJni, "studioNotificationAction", "(IJ)V")
+    CALLBACK (studioNotificationActionJni, "studioNotificationAction", "(IJ)V") \
+    CALLBACK (studioPhoneSamplesJni, "studioPhoneSamples", "([SI)V") \
+    CALLBACK (studioPhoneActiveJni, "studioPhoneActive", "(Z)V")
 
     DECLARE_JNI_CLASS (SonoBusActivity, JUCE_ANDROID_ACTIVITY_OVERRIDE_CLASSPATH);
 #undef JNI_CLASS_MEMBERS

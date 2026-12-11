@@ -138,6 +138,7 @@ protected:
     std::unique_ptr<ToggleButton> mOptionsDisableShortcutButton;
 #if JUCE_ANDROID
     std::unique_ptr<TextButton> mStudioAndroidSettings;
+    std::unique_ptr<TextButton> mStudioPhoneAudio;
 #endif
     std::unique_ptr<TextButton> mOptionsSavePluginDefaultButton;
     std::unique_ptr<TextButton> mOptionsResetPluginDefaultButton;

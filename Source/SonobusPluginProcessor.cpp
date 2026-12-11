@@ -5,6 +5,7 @@
 
 #include "SonobusPluginProcessor.h"
 #include "StudioAudioImport.h"
+#include "StudioPhoneAudio.h"
 #include "SonobusPluginEditor.h"
 
 #include "RunCumulantor.h"
@@ -7782,6 +7783,12 @@ void SonobusAudioProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer
 
     mLastInputReverbEnabled = inReverbEnabled;
 
+
+#if JUCE_ANDROID
+    // Capture is a separate post-input-FX send source, never fed into the
+    // local monitor or remote receive mix. No allocations or locks here.
+    StudioPhoneAudio::instance().mix(sendWorkBuffer, numSamples, sendPanChannels, getSampleRate(), !mMainSendMute.get());
+#endif
 
     // send meter post panning (and post file and met)
     sendMeterSource.measureBlock (sendWorkBuffer, 0, numSamples);

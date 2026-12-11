@@ -273,6 +273,18 @@ OptionsView::OptionsView(SonobusAudioProcessor& proc, std::function<AudioDeviceM
 #if JUCE_ANDROID
     mStudioAndroidSettings = std::make_unique<TextButton>("Studio notifications / Live Alerts");
     mStudioAndroidSettings->setLookAndFeel(&smallLNF);
+    mStudioPhoneAudio = std::make_unique<TextButton>("Phone audio / Send mixer");
+    mStudioPhoneAudio->setLookAndFeel(&smallLNF);
+    mStudioPhoneAudio->onClick = [] {
+        juce::LocalRef<jobject> activity (juce::getMainActivity());
+        if (activity != nullptr) {
+            auto* env = juce::getEnv();
+            juce::LocalRef<jclass> cls (env->GetObjectClass(activity.get()));
+            auto method = env->GetMethodID(cls.get(), "showStudioPhoneAudio", "()V");
+            if (method != nullptr) env->CallVoidMethod(activity.get(), method);
+            if (env->ExceptionCheck()) env->ExceptionClear();
+        }
+    };
     mStudioAndroidSettings->onClick = [] {
         juce::LocalRef<jobject> activity (juce::getMainActivity());
         if (activity != nullptr) {
@@ -413,6 +425,7 @@ OptionsView::OptionsView(SonobusAudioProcessor& proc, std::function<AudioDeviceM
     mOptionsComponent->addAndMakeVisible(mOptionsDisableShortcutButton.get());
 #if JUCE_ANDROID
     mOptionsComponent->addAndMakeVisible(mStudioAndroidSettings.get());
+    mOptionsComponent->addAndMakeVisible(mStudioPhoneAudio.get());
 #endif
 
 
@@ -834,6 +847,7 @@ void OptionsView::updateLayout()
     optionsBox.items.add(FlexItem(100, 15, *mVersionLabel).withMargin(2).withFlex(0));
 #if JUCE_ANDROID
     optionsBox.items.add(FlexItem(100, minitemheight, *mStudioAndroidSettings).withMargin(4).withFlex(0));
+    optionsBox.items.add(FlexItem(100, minitemheight, *mStudioPhoneAudio).withMargin(4).withFlex(0));
 #endif
     optionsBox.items.add(FlexItem(4, 4));
     optionsBox.items.add(FlexItem(100, minitemheight, optionsLanguageBox).withMargin(2).withFlex(0));

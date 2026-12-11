@@ -61,6 +61,7 @@ extern juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter();
 
 #if JUCE_ANDROID
 #include "android/SonoBusActivity.h"
+#include "StudioPhoneAudio.h"
 #include "StudioAudioImport.h"
 
 #if JUCE_USE_ANDROID_OPENSLES || JUCE_USE_ANDROID_OBOE
@@ -981,6 +982,17 @@ protected:
 };
 
 #if JUCE_ANDROID
+void JNICALL studioPhoneSamplesJni (JNIEnv* env, jobject, jshortArray data, jint count)
+{
+    if (data == nullptr || count <= 0 || count > 4096 || count > env->GetArrayLength(data)) return;
+    jshort samples[4096];
+    env->GetShortArrayRegion(data, 0, count, samples);
+    if (!env->ExceptionCheck()) StudioPhoneAudio::instance().push(samples, count / 2);
+}
+void JNICALL studioPhoneActiveJni (JNIEnv*, jobject, jboolean active)
+{
+    StudioPhoneAudio::instance().setActive(active != 0);
+}
 void JNICALL studioNotificationActionJni (JNIEnv*, jobject, jint action, jlong value)
 {
     // Route all actions through JUCE's message thread, not the audio callback.

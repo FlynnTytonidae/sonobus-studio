@@ -337,6 +337,8 @@ public class SonoBusService extends Service {
         if (!studioGroup.equals(group) || (studioSessionStart == 0 && !group.isEmpty())) {
             studioSessionStart = group.isEmpty() ? 0 : System.currentTimeMillis() - Math.max(0L, elapsedMs);
         }
+        if (!studioGroup.equals(group) && StudioPhoneCapture.running)
+            stopService(new Intent(this, StudioPhoneCapture.class));
         studioGroup = group;
         studioPeers = peers;
         studioMuted = muted;
@@ -378,6 +380,7 @@ public class SonoBusService extends Service {
             doStartForeground();
         }
         else {
+            stopService(new Intent(this, StudioPhoneCapture.class));
             studioForeground = false;
             studioForegroundTypes = 0;
             refreshTiles();
@@ -513,6 +516,7 @@ public class SonoBusService extends Service {
     }
     @Override
     public void onDestroy() {
+       stopService(new Intent(this, StudioPhoneCapture.class));
        studioForeground = false;
        if (running.get() == this) running.clear();
        refreshTiles();
