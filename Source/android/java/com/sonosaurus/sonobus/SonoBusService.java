@@ -113,6 +113,20 @@ public class SonoBusService extends Service {
                 + (studioDeafened ? " · Others muted" : "");
     }
 
+    private RemoteViews makeCallControls(int layout) {
+        RemoteViews controls = new RemoteViews(getPackageName(), layout);
+        controls.setTextViewText(R.id.studio_call_title, studioGroup);
+        controls.setTextViewText(R.id.studio_call_status, groupSummary());
+        controls.setImageViewResource(R.id.studio_call_mic, micIcon());
+        controls.setImageViewResource(R.id.studio_call_hear, hearIcon());
+        controls.setContentDescription(R.id.studio_call_mic, studioMuted ? "Unmute" : "Mute");
+        controls.setContentDescription(R.id.studio_call_hear, studioDeafened ? "Hear others" : "Deafen");
+        controls.setOnClickPendingIntent(R.id.studio_call_mic, studioAction(1));
+        controls.setOnClickPendingIntent(R.id.studio_call_hear, studioAction(2));
+        controls.setOnClickPendingIntent(R.id.studio_call_end, studioAction(3));
+        return controls;
+    }
+
     private Notification buildCallNotification(int mode) {
         if (Build.VERSION.SDK_INT >= 26 && mNotificationManager.getNotificationChannel(CALL_CHANNEL) == null) {
             NotificationChannel channel = new NotificationChannel(CALL_CHANNEL,
@@ -130,26 +144,15 @@ public class SonoBusService extends Service {
                 .setOngoing(true).setOnlyAlertOnce(true).setAutoCancel(false)
                 .setVisibility(Notification.VISIBILITY_PRIVATE)
                 .setWhen(studioSessionStart).setShowWhen(true).setUsesChronometer(true)
-                .setCategory(Notification.CATEGORY_CALL)
-                .setColorized(false);
+                .setCategory(Notification.CATEGORY_CALL);
+        if (Build.VERSION.SDK_INT >= 26) b.setColorized(false);
         if (mode == 1) {
-            RemoteViews controls = new RemoteViews(getPackageName(), R.layout.studio_call_controls);
-            controls.setTextViewText(R.id.studio_call_title, studioGroup);
-            controls.setTextViewText(R.id.studio_call_status, groupSummary());
-            controls.setImageViewResource(R.id.studio_call_mic, micIcon());
-            controls.setImageViewResource(R.id.studio_call_hear, hearIcon());
-            controls.setContentDescription(R.id.studio_call_mic, studioMuted ? "Unmute" : "Mute");
-            controls.setContentDescription(R.id.studio_call_hear, studioDeafened ? "Hear others" : "Deafen");
-            controls.setOnClickPendingIntent(R.id.studio_call_mic, studioAction(1));
-            controls.setOnClickPendingIntent(R.id.studio_call_hear, studioAction(2));
-            controls.setOnClickPendingIntent(R.id.studio_call_end, studioAction(3));
+            RemoteViews expanded = makeCallControls(R.layout.studio_call_controls);
+            RemoteViews compact = makeCallControls(R.layout.studio_call_compact);
             b.setStyle(new Notification.DecoratedCustomViewStyle());
-            b.setCustomBigContentView(controls);
-            // Retain the standard collapsed view and accessible actions on devices
-            // that do not expose expanded custom notifications on the lock screen.
-            b.addAction(new Notification.Action.Builder(micIcon(), studioMuted ? "Unmute" : "Mute", studioAction(1)).build());
-            b.addAction(new Notification.Action.Builder(hearIcon(), studioDeafened ? "Hear others" : "Deafen", studioAction(2)).build());
-            b.addAction(new Notification.Action.Builder(R.drawable.studio_hangup, "Disconnect", studioAction(3)).build());
+            b.setCustomContentView(compact);
+            b.setCustomBigContentView(expanded);
+
         } else {
             b.addAction(new Notification.Action.Builder(micIcon(), studioMuted ? "Unmute" : "Mute", studioAction(1)).build());
             b.addAction(new Notification.Action.Builder(hearIcon(), studioDeafened ? "Hear others" : "Deafen", studioAction(2)).build());
