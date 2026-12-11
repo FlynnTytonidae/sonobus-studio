@@ -45,6 +45,34 @@ public class SonoBusActivity   extends Activity
     private final static String TAG = "SonoBus";
  
     SonoBusService sbService = null;
+    private static WeakReference<SonoBusActivity> studioActivity = new WeakReference<>(null);
+    private native void studioNotificationAction(int action);
+    private boolean studioNotificationPermissionAsked = false;
+
+    static void dispatchStudioNotificationAction(int action) {
+        SonoBusActivity activity = studioActivity.get();
+        if (activity != null && activity.cppCounterpartInstance != 0)
+            activity.studioNotificationAction(action);
+    }
+
+    public final void updateStudioNotification(String group, int peers, boolean muted, boolean deafened, long elapsedMs) {
+        if (sbService != null)
+            sbService.updateStudioState(group, peers, muted, deafened, elapsedMs);
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (hasFocus && Build.VERSION.SDK_INT >= 33 && !studioNotificationPermissionAsked
+                && checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+                && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            studioNotificationPermissionAsked = true;
+            new Handler(Looper.getMainLooper()).post(() -> {
+                if (!isFinishing() && hasWindowFocus())
+                    requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS}, 4931);
+            });
+        }
+    }
 
     //==============================================================================
     private native void constructNativeClass();
@@ -61,6 +89,7 @@ public class SonoBusActivity   extends Activity
 
         // call the native C++ class constructor
         constructNativeClass();
+        studioActivity = new WeakReference<>(this);
         
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
             Window window = getWindow();
@@ -77,6 +106,7 @@ public class SonoBusActivity   extends Activity
         if (BuildConfig.DEBUG) Log.d(TAG, "onDestroy");
 
         // call the native C++ class destructor
+        if (studioActivity.get() == this) studioActivity.clear();
         destroyNativeClass();
 
         super.onDestroy();

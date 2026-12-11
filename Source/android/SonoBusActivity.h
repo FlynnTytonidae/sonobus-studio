@@ -87,8 +87,12 @@ private:
 
 namespace juce {
 
+void JNICALL studioNotificationActionJni (JNIEnv*, jobject, jint);
+
 #define JNI_CLASS_MEMBERS(METHOD, STATICMETHOD, FIELD, STATICFIELD, CALLBACK) \
-    METHOD (setForegroundServiceActive,     "setForegroundServiceActive", "(Z)V")
+    METHOD (setForegroundServiceActive,     "setForegroundServiceActive", "(Z)V") \
+    METHOD (updateStudioNotification, "updateStudioNotification", "(Ljava/lang/String;IZZJ)V") \
+    CALLBACK (studioNotificationActionJni, "studioNotificationAction", "(I)V")
 
     DECLARE_JNI_CLASS (SonoBusActivity, JUCE_ANDROID_ACTIVITY_OVERRIDE_CLASSPATH);
 #undef JNI_CLASS_MEMBERS

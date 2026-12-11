@@ -23,6 +23,35 @@ public class SonoBusService extends Service {
      private final static String TAG = "SonoBus";
     private final static String FOREGROUND_CHANNEL_ID = "foreground_audio_sonobus";
     private NotificationManager mNotificationManager;
+    private boolean studioForeground = false;
+    private String studioGroup = "";
+    private int studioPeers = 0;
+    private boolean studioMuted = false, studioDeafened = false;
+    private long studioSessionStart = 0;
+    private static final String STUDIO_ACTION = "com.sonosaurus.sonobus.studio.NOTIFICATION_ACTION";
+    private static final int STUDIO_NOTIFICATION_ID = 1555;
+
+    private PendingIntent studioAction(int action) {
+        Intent intent = new Intent(this, SonoBusService.class);
+        intent.setAction(STUDIO_ACTION);
+        intent.putExtra("command", action);
+        return PendingIntent.getService(this, action, intent,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+    }
+
+    public void updateStudioState(String group, int peers, boolean muted, boolean deafened, long elapsedMs) {
+        boolean changed = !studioGroup.equals(group) || studioPeers != peers
+                || studioMuted != muted || studioDeafened != deafened;
+        if (!studioGroup.equals(group) || (studioSessionStart == 0 && !group.isEmpty())) {
+            studioSessionStart = group.isEmpty() ? 0 : System.currentTimeMillis() - Math.max(0L, elapsedMs);
+        }
+        studioGroup = group;
+        studioPeers = peers;
+        studioMuted = muted;
+        studioDeafened = deafened;
+        if (changed && studioForeground)
+            mNotificationManager.notify(STUDIO_NOTIFICATION_ID, buildStudioNotification());
+    }
     
     public static final int NOTIFICATION_ID_FOREGROUND_SERVICE = 8468343;
 
@@ -50,11 +79,12 @@ public class SonoBusService extends Service {
             doStartForeground();
         }
         else {
+            studioForeground = false;
             stopForeground(true);
         }
     }
     
-    public void doStartForeground()
+    private Notification buildStudioNotification()
     {
         Bitmap icon = BitmapFactory.decodeResource(getResources(),
                                                    R.drawable.icon);
@@ -64,7 +94,7 @@ public class SonoBusService extends Service {
         // handle build version above android oreo
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O &&
             mNotificationManager.getNotificationChannel(FOREGROUND_CHANNEL_ID) == null) {
-            CharSequence name = "SonoBus Audio"; //getString(R.string.text_name_notification);
+            CharSequence name = "SonoBus Studio Audio"; //getString(R.string.text_name_notification);
             int importance = NotificationManager.IMPORTANCE_LOW;
             NotificationChannel channel = new NotificationChannel(FOREGROUND_CHANNEL_ID, name, importance);
             channel.enableVibration(false);
@@ -96,10 +126,10 @@ public class SonoBusService extends Service {
             notificationBuilder = new NotificationCompat.Builder(this);
         }
         
-        notificationBuilder.setContentTitle("SonoBus")
-        .setContentText("App is active")
+        notificationBuilder.setContentTitle(studioGroup.isEmpty() ? "SonoBus Studio" : studioGroup)
+        .setContentText(studioGroup.isEmpty() ? "Audio engine active" : (studioPeers + 1) + " participants" + (studioMuted ? " · Mic muted" : "") + (studioDeafened ? " · Others muted" : ""))
         .setOnlyAlertOnce(true)
-        .setAutoCancel(true)
+        .setAutoCancel(false)
         .setCategory(NotificationCompat.CATEGORY_SERVICE)
         .setPriority(NotificationCompat.PRIORITY_LOW)
         .setContentIntent(pendingIntent)
@@ -109,31 +139,51 @@ public class SonoBusService extends Service {
         .setOngoing(true).build();
         
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.LOLLIPOP) {
-            notificationBuilder.setVisibility(NotificationCompat.VISIBILITY_PUBLIC);
+            notificationBuilder.setVisibility(NotificationCompat.VISIBILITY_PRIVATE);
         }
         
+        notificationBuilder.setShowWhen(!studioGroup.isEmpty());
+        if (!studioGroup.isEmpty()) {
+            notificationBuilder.setWhen(studioSessionStart).setUsesChronometer(true);
+            notificationBuilder.addAction(android.R.drawable.ic_btn_speak_now,
+                    studioMuted ? "Unmute" : "Mute", studioAction(1));
+            notificationBuilder.addAction(android.R.drawable.ic_lock_silent_mode,
+                    studioDeafened ? "Hear others" : "Deafen", studioAction(2));
+            notificationBuilder.addAction(android.R.drawable.ic_menu_close_clear_cancel,
+                    "Disconnect", studioAction(3));
+        }
+        return notificationBuilder.build();
+    }
+
+    public void doStartForeground() {
+        Notification notification = buildStudioNotification();
         // Keep the existing lifecycle; request recording only after user permission.
         if (android.os.Build.VERSION.SDK_INT >= 30) {
             int types = android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK;
             if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
                 types |= android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE;
             }
-            startForeground(1555, notificationBuilder.build(), types);
+            startForeground(STUDIO_NOTIFICATION_ID, notification, types);
         } else {
-            startForeground(1555, notificationBuilder.build());
+            startForeground(STUDIO_NOTIFICATION_ID, notification);
         }
+        studioForeground = true;
         
     }
     
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
 
-        //doStartForeground();
-        
+        if (intent != null && STUDIO_ACTION.equals(intent.getAction())) {
+            if (studioForeground && !studioGroup.isEmpty())
+                SonoBusActivity.dispatchStudioNotificationAction(intent.getIntExtra("command", 0));
+        }
         return START_STICKY;
     }
     @Override
     public void onDestroy() {
+       studioForeground = false;
+       super.onDestroy();
        if (BuildConfig.DEBUG) Log.d(TAG, "SonoBus service stopped");            
 
     }

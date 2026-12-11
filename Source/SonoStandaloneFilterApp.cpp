@@ -667,13 +667,18 @@ public:
     {
 #if JUCE_ANDROID
         DBG("setting foreground service active");
-        setAndroidForegroundServiceActive(true);
-        stopTimer();
+        if (!studioNotificationTimerStarted) {
+            setAndroidForegroundServiceActive(true);
+            studioNotificationTimerStarted = true;
+            startTimer(1000);
+        }
+        updateStudioNotification();
 #endif
     }
 
     void shutdown() override
     {
+        stopTimer();
         //DBG("shutdown");
         if (mainWindow.get() != nullptr) {
             mainWindow->pluginHolder->savePluginState();
@@ -731,6 +736,9 @@ public:
     void suspended() override
     {
         DBG("suspended");
+#if JUCE_ANDROID
+        studioInBackground = true;
+#endif
         if (mainWindow.get() != nullptr) {
             mainWindow->pluginHolder->savePluginState();
             mainWindow->pluginHolder->saveAudioDeviceState();
@@ -764,6 +772,58 @@ public:
         Desktop::getInstance().setScreenSaverEnabled(true);        
     }
 
+#if JUCE_ANDROID
+    bool studioNotificationTimerStarted = false;
+    bool studioInBackground = false;
+
+    void updateStudioNotification()
+    {
+        if (!mainWindow || !mainWindow->pluginHolder) return;
+        auto* p = dynamic_cast<SonobusAudioProcessor*>(mainWindow->pluginHolder->processor.get());
+        if (p == nullptr) return;
+        LocalRef<jobject> activity (getMainActivity());
+        if (activity == nullptr) return;
+        auto group = p->isConnectedToServer() ? p->getCurrentJoinedGroup() : String();
+        auto& state = p->getValueTreeState();
+        auto* send = state.getParameter(SonobusAudioProcessor::paramMainSendMute);
+        auto* recv = state.getParameter(SonobusAudioProcessor::paramMainRecvMute);
+        auto jgroup = javaString(group);
+        getEnv()->CallVoidMethod(activity.get(), SonoBusActivity.updateStudioNotification,
+                jgroup.get(), (jint) p->getNumberRemotePeers(),
+                (jboolean) (send != nullptr && send->getValue() > 0.5f),
+                (jboolean) (recv != nullptr && recv->getValue() > 0.5f),
+                (jlong) (p->getElapsedConnectedTime() * 1000.0));
+    }
+
+    void handleStudioNotificationAction(int action)
+    {
+        if (!mainWindow || !mainWindow->pluginHolder) return;
+        auto* p = dynamic_cast<SonobusAudioProcessor*>(mainWindow->pluginHolder->processor.get());
+        if (p == nullptr || !p->isConnectedToServer() || p->getCurrentJoinedGroup().isEmpty()) return;
+        auto& state = p->getValueTreeState();
+        if (action == 1 || action == 2) {
+            auto* param = state.getParameter(action == 1 ? SonobusAudioProcessor::paramMainSendMute
+                                                        : SonobusAudioProcessor::paramMainRecvMute);
+            if (param != nullptr) {
+                param->beginChangeGesture();
+                param->setValueNotifyingHost(param->getValue() > 0.5f ? 0.0f : 1.0f);
+                param->endChangeGesture();
+            }
+        } else if (action == 3) {
+            if (p->getWatchPublicGroups())
+                p->leaveServerGroup(p->getCurrentJoinedGroup());
+            else
+                p->disconnectFromServer();
+            if (studioInBackground) {
+                mainWindow->getDeviceManager().closeAudioDevice();
+                p->setPlayHead(nullptr);
+                setAndroidForegroundServiceActive(false);
+            }
+        }
+        updateStudioNotification();
+    }
+#endif
+
     void setAndroidForegroundServiceActive(bool flag)
     {
     #if JUCE_ANDROID
@@ -778,6 +838,9 @@ public:
 
     void resumed() override
     {
+#if JUCE_ANDROID
+        studioInBackground = false;
+#endif
         Desktop::getInstance().setScreenSaverEnabled(false);
         
 #if JUCE_STANDALONE_FILTER_WINDOW_USE_KIOSK_MODE
@@ -883,6 +946,17 @@ protected:
     std::unique_ptr<StandalonePluginHolder> pluginHolder;
 
 };
+
+#if JUCE_ANDROID
+void JNICALL studioNotificationActionJni (JNIEnv*, jobject, jint action)
+{
+    // Route all actions through JUCE's message thread, not the audio callback.
+    MessageManager::callAsync([action] {
+        if (auto* app = dynamic_cast<SonobusStandaloneFilterApp*>(JUCEApplicationBase::getInstance()))
+            app->handleStudioNotificationAction((int) action);
+    });
+}
+#endif
 
 } // namespace juce
 
