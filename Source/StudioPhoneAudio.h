@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPLv3-or-later
 #pragma once
 #include "JuceHeader.h"
+#include "EffectParams.h"
+#include <cmath>
 #if JUCE_ANDROID
 #include <atomic>
 #include <cstdint>
@@ -8,9 +10,26 @@ namespace juce {
 class StudioPhoneAudio {
 public:
     static StudioPhoneAudio& instance() { static StudioPhoneAudio audio; return audio; }
-    std::atomic<float> gain{1.0f}, monitor{0.0f}, pan{0.0f};
+    std::atomic<float> gain{1.0f}, monitor{0.0f};
     std::atomic<bool> sendEnabled{true}, muted{false};
-    std::atomic<int> effects{0}, delayMs{0}, destStart{0}, destCount{2};
+    std::atomic<int> effects{0}, destStart{0}, destCount{2};
+    std::atomic<float> delayMs{0.0f};
+    std::atomic<bool> delayEnabled{false};
+    std::atomic<float> threshold{-16.0f}, ratio{2.0f}, attack{10.0f}, release{80.0f}, makeup{0.0f};
+    std::atomic<bool> autoMakeup{true};
+    SonoAudio::CompressorParams getCompressor() const {
+        SonoAudio::CompressorParams p;
+        p.enabled=(effects.load()&8)!=0;
+        p.thresholdDb=threshold.load(); p.ratio=ratio.load(); p.attackMs=attack.load();
+        p.releaseMs=release.load(); p.makeupGainDb=makeup.load(); p.automakeupGain=autoMakeup.load();
+        return p;
+    }
+    void setCompressor(SonoAudio::CompressorParams& p) {
+        if(p.automakeupGain) p.makeupGainDb=juce::jmax(0.0f,-0.5f*p.thresholdDb*(1.0f-1.0f/p.ratio));
+        threshold.store(p.thresholdDb); ratio.store(p.ratio); attack.store(p.attackMs);
+        release.store(p.releaseMs); makeup.store(p.makeupGainDb); autoMakeup.store(p.automakeupGain);
+        int f=effects.load(); effects.store(p.enabled?f|8:f&~8);
+    }
     bool isActive() const { return active.load(std::memory_order_acquire); }
     void setActive(bool on) {
         active.store(on,std::memory_order_release);
@@ -32,7 +51,7 @@ public:
         auto r=read.load(std::memory_order_relaxed);
         auto g=generation.load(std::memory_order_acquire);
         if(g!=lastGeneration || !active.load(std::memory_order_acquire)){
-            lastGeneration=g; read.store(w,std::memory_order_release); phase=0; primed=false; smoothedGain=0; return;
+            lastGeneration=g; read.store(w,std::memory_order_release); phase=0; primed=false; smoothedGain=0; compEnvelope=0; return;
         }
         if(rate<=0 || b.getNumChannels()<2) {read.store(w,std::memory_order_release);return;}
         if(w-r>9600){r=w-4800;phase=0;primed=false;}
@@ -43,15 +62,28 @@ public:
         auto* l=b.getWritePointer(0);
         auto* rr=b.getWritePointer(1);
         float target=muted.load()?0.0f:gain.load();
-        float balance=pan.load();
+        auto cp=getCompressor();
+        float t=Decibels::decibelsToGain(cp.thresholdDb);
+        float exponent=1.0f-1.0f/jmax(1.0f,cp.ratio);
+        float ac=(float)std::exp(-1.0/(rate*0.001*jmax(1.0f,cp.attackMs)));
+        float rc=(float)std::exp(-1.0/(rate*0.001*jmax(1.0f,cp.releaseMs)));
+        float mg=Decibels::decibelsToGain(cp.makeupGainDb);
+        if(!cp.enabled) compEnvelope=0;
         for(int i=0;i<count;++i){
             if(w-r<2){primed=false;phase=0;break;}
             float frac=(float)phase;
             float x=left[r&mask]+frac*(left[(r+1)&mask]-left[r&mask]);
             float y=right[r&mask]+frac*(right[(r+1)&mask]-right[r&mask]);
             smoothedGain += 0.005f*(target-smoothedGain);
-            l[i]=x*smoothedGain*(balance>0.0f?1.0f-balance:1.0f);
-            rr[i]=y*smoothedGain*(balance<0.0f?1.0f+balance:1.0f);
+            x*=smoothedGain; y*=smoothedGain;
+            if(cp.enabled) {
+                float p=jmax(std::abs(x),std::abs(y));
+                float k=p>compEnvelope?ac:rc;
+                compEnvelope=k*compEnvelope+(1-k)*p;
+                float cg=compEnvelope>t?std::pow(t/compEnvelope,exponent):1.0f;
+                x*=cg*mg; y*=cg*mg;
+            }
+            l[i]=x; rr[i]=y;
             phase+=step;
             auto advance=(uint64_t)phase;
             if(advance>=w-r){r=w;phase=0;primed=false;break;}
@@ -80,7 +112,7 @@ public:
         }
         if (!isActive()) return;
         float target=monitor.load();
-        int delay=jlimit(0,delayCapacity-1,(int)(delayMs.load()*rate/1000.0));
+        int delay=delayEnabled.load()?jlimit(0,delayCapacity-1,(int)(delayMs.load()*rate/1000.0)):0;
         auto* l=out.getWritePointer(st);
         auto* r=nc>1?out.getWritePointer(st+1):nullptr;
         auto* x=src.getReadPointer(0);
@@ -98,8 +130,8 @@ public:
         }
     }
 private:
-    float smoothedGain=0.0f,monitorGain=0.0f;
-    static constexpr int delayCapacity=96001;
+    float smoothedGain=0.0f,monitorGain=0.0f,compEnvelope=0.0f;
+    static constexpr int delayCapacity=960001; // 5 s at up to 192 kHz
     float delayL[delayCapacity]{},delayR[delayCapacity]{};
     int monitorPos=0,delayFilled=0;
     unsigned monitorGeneration=0;

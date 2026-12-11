@@ -530,6 +530,16 @@ void ChannelGroupMonitorEffectsView::updateStateForInput()
             reverbSendView->getHeaderComponent()->setVisible(false);
         }
     }
+#if JUCE_ANDROID
+    else if (groupIndex == -4) {
+        auto& a = StudioPhoneAudio::instance();
+        monDelayParams.enabled = a.delayEnabled.load();
+        monDelayParams.delayTimeMs = a.delayMs.load();
+        delayView->updateParams(monDelayParams);
+        reverbSendView->setVisible(false);
+        reverbSendView->getHeaderComponent()->setVisible(false);
+    }
+#endif
     else if (groupIndex == -3) {
         // soundboard
         monDelayParams = processor.getSoundboardProcessor()->getMonitorDelayParams();
@@ -650,7 +660,16 @@ void ChannelGroupMonitorEffectsView::monitorDelayParamsChanged(MonitorDelayView 
             processor.getFilePlaybackMonitorDelayParams(eparam);
             wason = eparam.enabled;
             processor.setFilePlaybackMonitorDelayParams(params);
-        } else if (groupIndex == -3) {
+        }
+#if JUCE_ANDROID
+        else if (groupIndex == -4) {
+            auto& a = StudioPhoneAudio::instance();
+            wason = a.delayEnabled.load();
+            a.delayMs.store(params.delayTimeMs);
+            a.delayEnabled.store(params.enabled);
+        }
+#endif
+        else if (groupIndex == -3) {
             eparam = processor.getSoundboardProcessor()->getMonitorDelayParams();
             wason = eparam.enabled;
             processor.getSoundboardProcessor()->setMonitorDelayParams(params);
@@ -660,6 +679,9 @@ void ChannelGroupMonitorEffectsView::monitorDelayParamsChanged(MonitorDelayView 
         }
 
         if (processor.getLinkMonitoringDelayTimes()) {
+#if JUCE_ANDROID
+            StudioPhoneAudio::instance().delayMs.store(deltimems);
+#endif
             // set for all the others too
             int numgroups = processor.getInputGroupCount();
             for (int i=0; i < numgroups; ++i) {
@@ -722,6 +744,12 @@ void ChannelGroupMonitorEffectsView::effectsHeaderClicked(EffectsBaseView *comp)
                     params.enabled = !params.enabled;
                     processor.setFilePlaybackMonitorDelayParams(params);
                 }
+#if JUCE_ANDROID
+                else if (groupIndex == -4) {
+                    auto& a = StudioPhoneAudio::instance();
+                    a.delayEnabled.store(!a.delayEnabled.load());
+                }
+#endif
                 else if (groupIndex == -3) {
                     params = processor.getSoundboardProcessor()->getMonitorDelayParams();
                     params.enabled = !params.enabled;
@@ -1897,10 +1925,9 @@ void ChannelGroupsView::rebuildChannelViews(bool notify)
             row.monitorSlider->setDoubleClickReturnValue(true, 0.0);
             row.monitorSlider->setTooltip("Local monitor gain (off by default to avoid duplicate audio)");
             row.monitorSlider->onValueChange = [this] { StudioPhoneAudio::instance().monitor.store((float)mPhoneChannelView->monitorSlider->getValue()); };
-            row.panSlider->onValueChange = [this] { StudioPhoneAudio::instance().pan.store((float)mPhoneChannelView->panSlider->getValue()); };
             row.fxButton->onClick = [this] { showPhoneMenu(mPhoneChannelView->fxButton.get(), 1); };
-            row.monfxButton->onClick = [this] { showPhoneMenu(mPhoneChannelView->monfxButton.get(), 2); };
-            row.destButton->onClick = [this] { showPhoneMenu(mPhoneChannelView->destButton.get(), 3); };
+            row.monfxButton->onClick = [this] { showMonitorEffects(-4, !monEffectsCalloutBox, mPhoneChannelView->monfxButton.get()); };
+            row.destButton->onClick = [this] { showDestSelectionMenu(mPhoneChannelView->destButton.get(), -4); };
             // No generic microphone callbacks: this source owns its controls.
             for (auto* button : { (Button*)row.linkButton.get(), (Button*)row.muteButton.get(),
                     (Button*)row.soloButton.get(), (Button*)row.fxButton.get(),
@@ -1914,6 +1941,8 @@ void ChannelGroupsView::rebuildChannelViews(bool notify)
             row.premeter->setVisible(false);
             row.premeter->setRefreshRateHz(0);
             row.nameLabel->setVisible(false);
+            row.panSlider->setVisible(false);
+            row.panLabel->setVisible(false);
             row.monitorSlider->setVisible(true);
             row.meter->setMeterSource(&processor.getStudioPhoneMeterSource());
             row.meter->setSelectedChannel(0);
@@ -2561,6 +2590,10 @@ void ChannelGroupsView::updateLayoutForInput(bool notify)
 
             pvf->monbox.items.clear();
             pvf->monbox.flexDirection = FlexBox::Direction::row;
+            bool phoneRow = false;
+#if JUCE_ANDROID
+            phoneRow = pvf == mPhoneChannelView.get();
+#endif
             //pvf->monbox.items.add(FlexItem(minSliderWidth, minitemheight, *pvf->monitorSlider).withMargin(0).withFlex(1));
             if (isNarrow) {
                 if (!ismetorfileorsoundboard) {
@@ -2581,7 +2614,11 @@ void ChannelGroupsView::updateLayoutForInput(bool notify)
                 //if (pannervisible)
                 {
                     pvf->monbox.items.add(FlexItem(2, 3));
-                    pvf->monbox.items.add(FlexItem(minPannerWidth, minitemheight, *pvf->panSlider).withMargin(0).withFlex(1).withMaxWidth(maxPannerWidth));
+                    if (phoneRow) {
+                        pvf->monbox.items.add(FlexItem(2, 3).withFlex(1));
+                        pvf->monbox.items.add(FlexItem(muteminbuttwidth, minitemheight, *pvf->fxButton).withMargin(0).withFlex(0).withMaxWidth(mutebuttwidth));
+                        pvf->monbox.items.add(FlexItem(5, 3).withFlex(1));
+                    } else pvf->monbox.items.add(FlexItem(minPannerWidth, minitemheight, *pvf->panSlider).withMargin(0).withFlex(1).withMaxWidth(maxPannerWidth));
                     pvf->monbox.items.add(FlexItem(1, 3).withFlex(0.1).withMaxWidth(meterwidth + 10));
                 }
 
@@ -2603,7 +2640,9 @@ void ChannelGroupsView::updateLayoutForInput(bool notify)
                 pvf->monbox.items.add(FlexItem(4, 3));
 
                 //if (pannervisible) {
-                    pvf->monbox.items.add(FlexItem(minPannerWidth, minitemheight, *pvf->panSlider).withMargin(0).withFlex(0.25).withMaxWidth(maxPannerWidth));
+                    if (phoneRow)
+                        pvf->monbox.items.add(FlexItem(mutebuttwidth, minitemheight, *pvf->fxButton).withMargin(0).withFlex(0));
+                    else pvf->monbox.items.add(FlexItem(minPannerWidth, minitemheight, *pvf->panSlider).withMargin(0).withFlex(0.25).withMaxWidth(maxPannerWidth));
                     pvf->monbox.items.add(FlexItem(3, 3));
                 //}
                 //pvf->monbox.items.add(FlexItem(mutebuttwidth, minitemheight, *pvf->fxButton).withMargin(0).withFlex(0));
@@ -2620,18 +2659,6 @@ void ChannelGroupsView::updateLayoutForInput(bool notify)
                 }
             }
 
-#if JUCE_ANDROID
-            if (pvf == mPhoneChannelView.get()) {
-                // Use the same FX button style; keep an additional control row
-                // on narrow phones rather than squeezing the existing controls.
-                if (!isNarrow)
-                    pvf->inbox.items.add(FlexItem(mutebuttwidth, minitemheight, *pvf->fxButton).withMargin(0).withFlex(0));
-                else {
-                    // Put FX alongside pan on the lower row, keeping the same fader/knob style.
-                    pvf->monbox.items.add(FlexItem(muteminbuttwidth, minitemheight, *pvf->fxButton).withMargin(0).withFlex(1).withMaxWidth(mutebuttwidth));
-                }
-            }
-#endif
             mpw = 0;
             mph = minitemheight;
             for (auto & item : pvf->monbox.items) {
@@ -2830,10 +2857,9 @@ void ChannelGroupsView::updateInputModeChannelViews(int specific)
         auto& row = *mPhoneChannelView;
         row.levelSlider->setValue(a.gain.load(), dontSendNotification);
         row.monitorSlider->setValue(a.monitor.load(), dontSendNotification);
-        row.panSlider->setValue(a.pan.load(), dontSendNotification);
         row.linkButton->setToggleState(a.isActive() && a.sendEnabled.load(), dontSendNotification);
-        row.fxButton->setToggleState(a.effects.load() != 0, dontSendNotification);
-        row.monfxButton->setToggleState(a.delayMs.load() > 0, dontSendNotification);
+        row.fxButton->setToggleState(a.effects.load() != 0 || a.muted.load(), dontSendNotification);
+        row.monfxButton->setToggleState(a.delayEnabled.load(), dontSendNotification);
         row.destButton->setButtonText(a.destCount.load() == 1 ? String(a.destStart.load()+1) :
                                      String(a.destStart.load()+1) + "-" + String(a.destStart.load()+2));
         row.showDivider = true;
@@ -3429,66 +3455,115 @@ void phoneJavaCommand(const char* methodName, int value) {
     }
 }
 }
+namespace {
+// Reuse the original compressor panel and native checkbox widgets, with
+// settings owned only by the phone capture source.
+class PhoneEffectsPanel : public Component, private CompressorView::Listener,
+                          private EffectsBaseView::HeaderListener {
+public:
+    explicit PhoneEffectsPanel(std::function<void()> changed) : onChanged(std::move(changed)) {
+        auto& a = StudioPhoneAudio::instance();
+        heading.setText("Phone Audio FX", dontSendNotification);
+        heading.setFont(15.0f);
+        heading.setColour(Label::textColourId, Colour(0xffdddddd));
+        addAndMakeVisible(heading);
+        const char* names[] = {"Mono (sum L/R)", "High-pass 80 Hz", "Low-pass 8 kHz", "Mute phone audio"};
+        for (int i=0;i<4;++i) {
+            auto* button = toggles.add(new ToggleButton(names[i]));
+            button->setToggleState(i==3 ? a.muted.load() : (a.effects.load() & (1<<i)) != 0, dontSendNotification);
+            addAndMakeVisible(button);
+            button->onClick = [this,i,button] {
+                auto& audio = StudioPhoneAudio::instance();
+                if (i==3) audio.muted.store(button->getToggleState());
+                else {
+                    int bit=1<<i;
+                    int flags=audio.effects.load();
+                    flags=button->getToggleState() ? flags|bit : flags&~bit;
+                    audio.effects.store(flags);
+                    phoneJavaCommand("studioPhoneSetEffects", flags & 7);
+                }
+                onChanged();
+            };
+        }
+        compressor.setDragButtonVisible(false);
+        compressor.addListener(this);
+        compressor.addHeaderListener(this);
+        compressor.updateParams(a.getCompressor());
+        addAndMakeVisible(compressor);
+        addAndMakeVisible(compressor.getHeaderComponent());
+        setSize(jmax(300,compressor.getMinimumContentBounds().getWidth()+12),
+                30+4*34+compressor.getMinimumHeaderBounds().getHeight()+compressor.getMinimumContentBounds().getHeight()+16);
+    }
+    ~PhoneEffectsPanel() override {
+        compressor.removeListener(this);
+        compressor.removeHeaderListener(this);
+    }
+    void resized() override {
+        auto r=getLocalBounds().reduced(6);
+        heading.setBounds(r.removeFromTop(30));
+        for(auto* button:toggles) button->setBounds(r.removeFromTop(34));
+        compressor.getHeaderComponent()->setBounds(r.removeFromTop(compressor.getMinimumHeaderBounds().getHeight()));
+        compressor.setBounds(r);
+    }
+private:
+    void compressorParamsChanged(CompressorView*, SonoAudio::CompressorParams& p) override {
+        StudioPhoneAudio::instance().setCompressor(p);
+        onChanged();
+    }
+    void effectsHeaderClicked(EffectsBaseView*) override {
+        auto p=compressor.getParams(); p.enabled=!p.enabled;
+        StudioPhoneAudio::instance().setCompressor(p);
+        compressor.updateParams(p);
+        onChanged();
+    }
+    Label heading;
+    OwnedArray<ToggleButton> toggles;
+    CompressorView compressor;
+    std::function<void()> onChanged;
+};
+}
 void ChannelGroupsView::showPhoneMenu(Component* source, int kind)
 {
-    auto& audio = StudioPhoneAudio::instance();
-    Array<GenericItemChooserItem> items;
-    items.add(GenericItemChooserItem(kind == 0 ? "PHONE AUDIO SOURCE" : kind == 1 ? "PHONE AUDIO FX" :
-               kind == 2 ? "MONITOR DELAY" : "SELECT MONITOR OUT:", {}, nullptr, false, true));
-    auto add = [&](String name, int command) {
-        items.add(GenericItemChooserItem(name, Image(), std::make_shared<CmdListItemData>(command), false));
-    };
-    auto checked = [](bool on, String name) { return (on ? String("[x] ") : String("[ ] ")) + name; };
-    if (kind == 0) {
-        if (audio.isActive()) add("Stop sharing", 4);
-        else {
-            add("Share all capturable audio", 0);
-            add("Share media and games", 1);
-            add("Share selected apps...", 2);
-        }
-    } else if (kind == 1) {
-        auto flags = audio.effects.load();
-        add(checked(flags & 1, "Mono (sum L/R)"), 1);
-        add(checked(flags & 2, "High-pass 80 Hz"), 2);
-        add(checked(flags & 4, "Low-pass 8 kHz"), 4);
-        add(checked(flags & 8, "Compressor"), 8);
-        add(checked(!audio.muted.load(), "Source unmuted"), 16);
-    } else if (kind == 2) {
-        for (int delay : {0, 10, 25, 50, 100, 200, 500})
-            add(checked(audio.delayMs.load() == delay, delay == 0 ? String("Off") : String(delay) + " ms"), delay);
-    } else {
-        int outputs = processor.getTotalNumOutputChannels();
-        for (int ch=0; ch<outputs; ++ch) {
-            add(checked(audio.destStart.load()==ch && audio.destCount.load()==1, String(ch+1)), ch*2);
-            if (ch+1<outputs)
-                add(checked(audio.destStart.load()==ch && audio.destCount.load()==2, String(ch+1)+"-"+String(ch+2)), ch*2+1);
-        }
-    }
-    SafePointer<ChannelGroupsView> safe(this);
-    auto callback = [safe, kind](GenericItemChooser* chooser, int index) {
-        if (!safe || index < 0 || index >= chooser->getItems().size()) return;
-        auto data = std::dynamic_pointer_cast<CmdListItemData>(chooser->getItems().getReference(index).userdata);
-        if (!data) return;
-        auto& a = StudioPhoneAudio::instance();
-        int cmd = data->command;
-        if (kind == 0) {
-            if (cmd != 4) a.sendEnabled.store(true);
-            phoneJavaCommand("studioPhoneCommand", cmd);
-        } else if (kind == 1) {
-            if (cmd == 16) a.muted.store(!a.muted.load());
-            else {
-                int flags = a.effects.load() ^ cmd;
-                a.effects.store(flags);
-                phoneJavaCommand("studioPhoneSetEffects", flags);
-            }
-        } else if (kind == 2) a.delayMs.store(cmd);
-        else { a.destStart.store(cmd/2); a.destCount.store(cmd%2+1); }
-        safe->updateChannelViews();
-    };
     Component* parent = source->findParentComponentOfClass<AudioProcessorEditor>();
     if (!parent) parent = this;
     auto bounds = parent->getLocalArea(nullptr, source->getScreenBounds());
-    GenericItemChooser::launchPopupChooser(items, bounds, parent, callback, -1, parent->getHeight()-30);
+    SafePointer<ChannelGroupsView> safe(this);
+    if (kind == 1) {
+        auto panel=std::make_unique<PhoneEffectsPanel>([safe] {
+            if (safe && safe->mPhoneChannelView) {
+                auto& a=StudioPhoneAudio::instance();
+                safe->mPhoneChannelView->fxButton->setToggleState(a.effects.load()!=0 || a.muted.load(), dontSendNotification);
+            }
+        });
+        auto wrap=std::make_unique<Viewport>();
+        wrap->setSize(jmin(panel->getWidth()+wrap->getScrollBarThickness(),parent->getWidth()-10),
+                      jmin(panel->getHeight(),parent->getHeight()-24));
+        wrap->setViewedComponent(panel.release(), true);
+        auto& box=CallOutBox::launchAsynchronously(std::move(wrap),bounds,parent,false);
+        box.setDismissalMouseClicksAreAlwaysConsumed(true);
+        return;
+    }
+    auto& audio = StudioPhoneAudio::instance();
+    Array<GenericItemChooserItem> items;
+    items.add(GenericItemChooserItem("PHONE AUDIO SOURCE", {}, nullptr, false, true));
+    auto add=[&](String name,int cmd) {
+        items.add(GenericItemChooserItem(name,Image(),std::make_shared<CmdListItemData>(cmd),false));
+    };
+    if (audio.isActive()) add("Stop sharing",4);
+    else {
+        add("Share all capturable audio",0);
+        add("Share media and games",1);
+        add("Share selected apps...",2);
+    }
+    auto callback=[safe](GenericItemChooser* chooser,int index) {
+        if (!safe || index<0 || index>=chooser->getItems().size()) return;
+        auto data=std::dynamic_pointer_cast<CmdListItemData>(chooser->getItems().getReference(index).userdata);
+        if (!data) return;
+        if (data->command!=4) StudioPhoneAudio::instance().sendEnabled.store(true);
+        phoneJavaCommand("studioPhoneCommand",data->command);
+        safe->updateChannelViews();
+    };
+    GenericItemChooser::launchPopupChooser(items,bounds,parent,callback,-1,parent->getHeight()-30);
 }
 #endif
 
@@ -3507,6 +3582,9 @@ void ChannelGroupsView::updateMonDelayButton()
 
     // if any are on, turn them off... otherwise turn them all on
     bool anyenabled = metparams.enabled || fileparams.enabled || sbparams.enabled;
+#if JUCE_ANDROID
+    anyenabled |= StudioPhoneAudio::instance().delayEnabled.load();
+#endif
 
     if (!anyenabled) {
         int numgroups = processor.getInputGroupCount();
@@ -3538,6 +3616,9 @@ void ChannelGroupsView::toggleAllMonitorDelay()
 
     // if any are on, turn them off... otherwise turn them all on
     bool doDisable = metparams.enabled || fileparams.enabled || sbparams.enabled;
+#if JUCE_ANDROID
+    doDisable |= StudioPhoneAudio::instance().delayEnabled.load();
+#endif
 
     if (!doDisable) {
         for (int i=0; i < numgroups; ++i) {
@@ -3550,6 +3631,9 @@ void ChannelGroupsView::toggleAllMonitorDelay()
     }
 
     // set them all
+#if JUCE_ANDROID
+    StudioPhoneAudio::instance().delayEnabled.store(!doDisable);
+#endif
     metparams.enabled = !doDisable;
     processor.setMetronomeMonitorDelayParams(metparams);
 
@@ -4727,6 +4811,12 @@ void ChannelGroupsView::clearClipIndicators()
         mFileChannelView->meter->clearMaxLevelDisplay(-1);
     }
 
+#if JUCE_ANDROID
+    if (mPhoneChannelView) {
+        mPhoneChannelView->meter->clearClipIndicator();
+        mPhoneChannelView->meter->clearMaxLevelDisplay(-1);
+    }
+#endif
     if (mSoundboardChannelView) {
         mSoundboardChannelView->premeter->clearClipIndicator();
         mSoundboardChannelView->premeter->clearMaxLevelDisplay(-1);
@@ -4742,7 +4832,7 @@ void ChannelGroupsView::showDestSelectionMenu(Component * source, int index)
     if (index >= mChannelViews.size()) return;
 
     ChannelGroupView * pvf = nullptr;
-    bool ismet = false, isfile = false, issoundboard = false;
+    bool ismet = false, isfile = false, issoundboard = false, isphone = false;
 
     if (index == -1) {
         pvf = mMetChannelView.get();
@@ -4753,7 +4843,14 @@ void ChannelGroupsView::showDestSelectionMenu(Component * source, int index)
     } else if (index == -3) {
         pvf = mSoundboardChannelView.get();
         issoundboard = true;
-    } else {
+    }
+#if JUCE_ANDROID
+    else if (index == -4) {
+        pvf = mPhoneChannelView.get();
+        isphone = true;
+    }
+#endif
+    else {
         pvf = mChannelViews.getUnchecked(index);
     }
 
@@ -4787,6 +4884,13 @@ void ChannelGroupsView::showDestSelectionMenu(Component * source, int index)
             maxchcnt = chcnt;
             chcnt = jmin(2, chcnt, totalouts);
         }
+#if JUCE_ANDROID
+        else if (isphone) {
+            auto& a = StudioPhoneAudio::instance();
+            destst = a.destStart.load(); destcnt = a.destCount.load();
+            maxchcnt = 2; chcnt = jmin(2, totalouts);
+        }
+#endif
         else if (issoundboard) {
             processor.getSoundboardProcessor()->getDestStartAndCount(destst, destcnt);
             chcnt = processor.getSoundboardProcessor()->getMeterSource().getNumChannels();
@@ -4873,7 +4977,8 @@ void ChannelGroupsView::showDestSelectionMenu(Component * source, int index)
     SafePointer<ChannelGroupsView> safeThis(this);
     SafePointer<Component> safeSource(source);
 
-    auto callback = [safeThis,safeSource,changroup,ismet,isfile,issoundboard](GenericItemChooser* chooser,int index) mutable {
+    auto callback = [safeThis,safeSource,changroup,ismet,isfile,issoundboard,isphone](GenericItemChooser* chooser,int index) mutable {
+        if (!safeThis) return;
         auto & items = chooser->getItems();
         auto & selitem = items.getReference(index);
         auto dclitem = std::dynamic_pointer_cast<DestChannelListItemData>(selitem.userdata);
@@ -4890,6 +4995,13 @@ void ChannelGroupsView::showDestSelectionMenu(Component * source, int index)
         else if (isfile) {
             safeThis->processor.setFilePlaybackDestStartAndCount(dclitem->startIndex, dclitem->count);
         }
+#if JUCE_ANDROID
+        else if (isphone) {
+            auto& a = StudioPhoneAudio::instance();
+            a.destStart.store(dclitem->startIndex);
+            a.destCount.store(dclitem->count);
+        }
+#endif
         else if (issoundboard) {
             safeThis->processor.getSoundboardProcessor()->setDestStartAndCount(dclitem->startIndex, dclitem->count);
         }
