@@ -21,6 +21,16 @@
         <category android:name="android.intent.category.LAUNCHER"/>
       </intent-filter>
     </activity>
+    <service android:name="com.sonosaurus.sonobus.StudioMuteTile" android:label="SonoBus Mic"
+             android:icon="@drawable/studio_mic" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE" android:exported="true">
+      <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE"/></intent-filter>
+      <meta-data android:name="android.service.quicksettings.ACTIVE_TILE" android:value="true"/>
+    </service>
+    <service android:name="com.sonosaurus.sonobus.StudioDeafenTile" android:label="SonoBus Deafen"
+             android:icon="@drawable/studio_hear" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE" android:exported="true">
+      <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE"/></intent-filter>
+      <meta-data android:name="android.service.quicksettings.ACTIVE_TILE" android:value="true"/>
+    </service>
     <receiver android:name="com.rmsl.juce.Receiver" android:exported="false"/>
     <provider android:name="com.rmsl.juce.JuceSharingContentProvider" android:authorities="com.sonosaurus.sonobus.sharingcontentprovider"
               android:grantUriPermissions="true" android:exported="true"/>

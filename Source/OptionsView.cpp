@@ -270,6 +270,20 @@ OptionsView::OptionsView(SonobusAudioProcessor& proc, std::function<AudioDeviceM
 
     mOptionsDisableShortcutButton = std::make_unique<ToggleButton>(TRANS("Disable keyboard shortcuts"));
     mOptionsDisableShortcutButton->addListener(this);
+#if JUCE_ANDROID
+    mStudioAndroidSettings = std::make_unique<TextButton>("Studio notifications / Live Alerts");
+    mStudioAndroidSettings->setLookAndFeel(&smallLNF);
+    mStudioAndroidSettings->onClick = [] {
+        juce::LocalRef<jobject> activity (juce::getMainActivity());
+        if (activity != nullptr) {
+            auto* env = juce::getEnv();
+            juce::LocalRef<jclass> cls (env->GetObjectClass(activity.get()));
+            auto method = env->GetMethodID(cls.get(), "showStudioAndroidSettings", "()V");
+            if (method != nullptr) env->CallVoidMethod(activity.get(), method);
+            if (env->ExceptionCheck()) env->ExceptionClear();
+        }
+    };
+#endif
 
 #if JUCE_IOS
     if (JUCEApplicationBase::isStandaloneApp()) {
@@ -397,6 +411,9 @@ OptionsView::OptionsView(SonobusAudioProcessor& proc, std::function<AudioDeviceM
     }
     mOptionsComponent->addAndMakeVisible(mOptionsSliderSnapToMouseButton.get());
     mOptionsComponent->addAndMakeVisible(mOptionsDisableShortcutButton.get());
+#if JUCE_ANDROID
+    mOptionsComponent->addAndMakeVisible(mStudioAndroidSettings.get());
+#endif
 
 
 
@@ -815,6 +832,9 @@ void OptionsView::updateLayout()
     optionsBox.flexDirection = FlexBox::Direction::column;
     optionsBox.items.add(FlexItem(4, 6));
     optionsBox.items.add(FlexItem(100, 15, *mVersionLabel).withMargin(2).withFlex(0));
+#if JUCE_ANDROID
+    optionsBox.items.add(FlexItem(100, minitemheight, *mStudioAndroidSettings).withMargin(4).withFlex(0));
+#endif
     optionsBox.items.add(FlexItem(4, 4));
     optionsBox.items.add(FlexItem(100, minitemheight, optionsLanguageBox).withMargin(2).withFlex(0));
     optionsBox.items.add(FlexItem(4, 4));

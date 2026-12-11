@@ -59,6 +59,42 @@ public class SonoBusActivity   extends Activity
             activity.studioNotificationAction(action, value);
     }
 
+    public final void showStudioAndroidSettings() {
+        runOnUiThread(() -> {
+            if (isFinishing()) return;
+            String status = SonoBusService.promotionPermission(this);
+            SonoBusService svc = sbService;
+            String posted = svc == null ? "No active service" : svc.promotionStatus();
+            String[] modes = {"Native call / Live Alerts", "Compact icon controls", "Standard Live Alerts"};
+            new android.app.AlertDialog.Builder(this)
+                    .setTitle("Studio notifications")
+                    .setSingleChoiceItems(modes, SonoBusService.notificationMode(this), (dialog, which) -> {
+                        getSharedPreferences(SonoBusService.PREFS, MODE_PRIVATE).edit()
+                                .putInt(SonoBusService.NOTIFICATION_MODE, which).apply();
+                        if (sbService != null) sbService.refreshStudioNotification();
+                        dialog.dismiss();
+                    })
+                    .setNeutralButton("Live Alerts settings", (dialog, which) -> {
+                        try {
+                            Intent i = new Intent("android.settings.APP_NOTIFICATION_PROMOTION_SETTINGS");
+                            i.putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, getPackageName());
+                            startActivity(i);
+                        } catch (Exception e) {
+                            Intent i = new Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS);
+                            i.putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, getPackageName());
+                            startActivity(i);
+                        }
+                    })
+                    .setPositiveButton("Status", (dialog, which) -> new android.app.AlertDialog.Builder(this)
+                            .setTitle("Live Alerts status")
+                            .setMessage("Permission: " + status + "\nNotification: " + posted
+                                    + "\n\nColorOS may apply additional rules. Compact icon controls cannot be promoted.")
+                            .setPositiveButton("OK", null).show())
+                    .setNegativeButton("Close", null)
+                    .show();
+        });
+    }
+
     public final void updateStudioMedia(String name, boolean playing, long positionMs, long durationMs) {
         if (sbService != null)
             sbService.updateStudioMedia(name, playing, positionMs, durationMs);

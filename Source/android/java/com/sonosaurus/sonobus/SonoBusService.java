@@ -13,6 +13,12 @@ import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.os.IBinder;
 import android.os.Binder;
+import android.app.Person;
+import android.graphics.drawable.Icon;
+import android.widget.RemoteViews;
+import android.content.ComponentName;
+import android.service.quicksettings.TileService;
+import java.lang.ref.WeakReference;
 import android.os.Bundle;
 import android.os.Build;
 import android.os.Handler;
@@ -45,6 +51,128 @@ public class SonoBusService extends Service {
     private boolean mediaPlaying = false;
     private long mediaPosition, mediaDuration;
     private boolean mediaPublished = false;
+    private static final String CALL_CHANNEL = "studio_voice_session";
+    static final String PREFS = "studio_android";
+    static final String NOTIFICATION_MODE = "notification_mode";
+    private static WeakReference<SonoBusService> running = new WeakReference<>(null);
+
+    static SonoBusService current() { return running.get(); }
+    boolean hasActiveGroup() { return studioForeground && !studioGroup.isEmpty(); }
+    boolean isMuted() { return studioMuted; }
+    boolean isDeafened() { return studioDeafened; }
+    void tileAction(int command) {
+        if (hasActiveGroup()) SonoBusActivity.dispatchStudioNotificationAction(command);
+    }
+
+    private void refreshTiles() {
+        TileService.requestListeningState(this, new ComponentName(this, StudioMuteTile.class));
+        TileService.requestListeningState(this, new ComponentName(this, StudioDeafenTile.class));
+    }
+
+    static int notificationMode(android.content.Context context) {
+        return context.getSharedPreferences(PREFS, MODE_PRIVATE).getInt(NOTIFICATION_MODE, 0);
+    }
+
+    void refreshStudioNotification() {
+        if (studioForeground) mNotificationManager.notify(STUDIO_NOTIFICATION_ID, buildStudioNotification());
+    }
+
+    static String promotionPermission(android.content.Context context) {
+        if (Build.VERSION.SDK_INT < 36) return "Unavailable on this Android version";
+        try {
+            NotificationManager manager = context.getSystemService(NotificationManager.class);
+            boolean allowed = (Boolean) NotificationManager.class
+                    .getMethod("canPostPromotedNotifications").invoke(manager);
+            return allowed ? "Allowed by Android" : "Disabled in system settings";
+        } catch (Exception e) {
+            return "Not exposed by this firmware";
+        }
+    }
+
+    String promotionStatus() {
+        if (!hasActiveGroup()) return "Connect to a group to check";
+        if (notificationMode(this) == 1) return "Custom icon mode is not eligible";
+        if (Build.VERSION.SDK_INT < 36) return "Unavailable";
+        try {
+            Notification n = buildStudioNotification();
+            boolean eligible = (Boolean) Notification.class.getMethod("hasPromotableCharacteristics").invoke(n);
+            int flag = Notification.class.getField("FLAG_PROMOTED_ONGOING").getInt(null);
+            for (android.service.notification.StatusBarNotification posted : mNotificationManager.getActiveNotifications()) {
+                if (posted.getId() == STUDIO_NOTIFICATION_ID)
+                    return ((posted.getNotification().flags & flag) != 0 ? "Promoted by Android" :
+                            eligible ? "Eligible, not promoted" : "Not eligible");
+            }
+            return eligible ? "Eligible; not posted" : "Not eligible";
+        } catch (Exception e) {
+            return "Status unavailable on this firmware";
+        }
+    }
+
+    private String groupSummary() {
+        return (studioPeers + 1) + " participants" + (studioMuted ? " · Mic muted" : "")
+                + (studioDeafened ? " · Others muted" : "");
+    }
+
+    private Notification buildCallNotification(int mode) {
+        if (Build.VERSION.SDK_INT >= 26 && mNotificationManager.getNotificationChannel(CALL_CHANNEL) == null) {
+            NotificationChannel channel = new NotificationChannel(CALL_CHANNEL,
+                    "SonoBus voice sessions", NotificationManager.IMPORTANCE_DEFAULT);
+            channel.setSound(null, null);
+            channel.enableVibration(false);
+            mNotificationManager.createNotificationChannel(channel);
+        }
+        Notification.Builder b = Build.VERSION.SDK_INT >= 26
+                ? new Notification.Builder(this, CALL_CHANNEL) : new Notification.Builder(this);
+        b.setContentTitle(studioGroup)
+                .setContentText(groupSummary())
+                .setContentIntent(studioOpenApp())
+                .setSmallIcon(R.drawable.ic_notify)
+                .setOngoing(true).setOnlyAlertOnce(true).setAutoCancel(false)
+                .setVisibility(Notification.VISIBILITY_PRIVATE)
+                .setWhen(studioSessionStart).setShowWhen(true).setUsesChronometer(true)
+                .setCategory(Notification.CATEGORY_CALL)
+                .setColorized(false);
+        if (mode == 1) {
+            RemoteViews controls = new RemoteViews(getPackageName(), R.layout.studio_call_controls);
+            controls.setTextViewText(R.id.studio_call_title, studioGroup);
+            controls.setTextViewText(R.id.studio_call_status, groupSummary());
+            controls.setImageViewResource(R.id.studio_call_mic, micIcon());
+            controls.setImageViewResource(R.id.studio_call_hear, hearIcon());
+            controls.setContentDescription(R.id.studio_call_mic, studioMuted ? "Unmute" : "Mute");
+            controls.setContentDescription(R.id.studio_call_hear, studioDeafened ? "Hear others" : "Deafen");
+            controls.setOnClickPendingIntent(R.id.studio_call_mic, studioAction(1));
+            controls.setOnClickPendingIntent(R.id.studio_call_hear, studioAction(2));
+            controls.setOnClickPendingIntent(R.id.studio_call_end, studioAction(3));
+            b.setStyle(new Notification.DecoratedCustomViewStyle());
+            b.setCustomBigContentView(controls);
+            // Retain the standard collapsed view and accessible actions on devices
+            // that do not expose expanded custom notifications on the lock screen.
+            b.addAction(new Notification.Action.Builder(micIcon(), studioMuted ? "Unmute" : "Mute", studioAction(1)).build());
+            b.addAction(new Notification.Action.Builder(hearIcon(), studioDeafened ? "Hear others" : "Deafen", studioAction(2)).build());
+            b.addAction(new Notification.Action.Builder(R.drawable.studio_hangup, "Disconnect", studioAction(3)).build());
+        } else {
+            b.addAction(new Notification.Action.Builder(micIcon(), studioMuted ? "Unmute" : "Mute", studioAction(1)).build());
+            b.addAction(new Notification.Action.Builder(hearIcon(), studioDeafened ? "Hear others" : "Deafen", studioAction(2)).build());
+            if (Build.VERSION.SDK_INT >= 31 && mode == 0) {
+                Person person = new Person.Builder().setName(studioGroup)
+                        .setIcon(Icon.createWithResource(this, R.drawable.icon)).build();
+                b.setStyle(Notification.CallStyle.forOngoingCall(person, studioAction(3)));
+            } else {
+                b.addAction(new Notification.Action.Builder(R.drawable.studio_hangup, "Disconnect", studioAction(3)).build());
+            }
+            if (Build.VERSION.SDK_INT >= 36) {
+                Bundle extras = new Bundle();
+                extras.putBoolean("android.requestPromotedOngoing", true);
+                b.addExtras(extras);
+                // Use only public SDK methods; reflection lets the current SDK 33
+                // compilation remain compatible with Android 16/17 devices.
+                try {
+                    Notification.Builder.class.getMethod("setRequestPromotedOngoing", boolean.class).invoke(b, true);
+                } catch (Exception ignored) {}
+            }
+        }
+        return b.build();
+    }
 
     private PendingIntent studioOpenApp() {
         Intent intent = new Intent(this, SonoBusActivity.class);
@@ -189,6 +317,7 @@ public class SonoBusService extends Service {
         studioPeers = peers;
         studioMuted = muted;
         studioDeafened = deafened;
+        if (changed) refreshTiles();
         if (changed && studioForeground) {
             mNotificationManager.notify(STUDIO_NOTIFICATION_ID, buildStudioNotification());
             if (mediaPublished) publishMedia(true);
@@ -207,6 +336,7 @@ public class SonoBusService extends Service {
     @Override
     public void onCreate() {
         super.onCreate();
+        running = new WeakReference<>(this);
 
         if (BuildConfig.DEBUG) Log.d(TAG, "SonoBus service created");            
 
@@ -222,6 +352,7 @@ public class SonoBusService extends Service {
         }
         else {
             studioForeground = false;
+            refreshTiles();
             releaseMediaSession();
             stopForeground(true);
         }
@@ -229,6 +360,7 @@ public class SonoBusService extends Service {
     
     private Notification buildStudioNotification()
     {
+        if (!studioGroup.isEmpty()) return buildCallNotification(notificationMode(this));
         Bitmap icon = BitmapFactory.decodeResource(getResources(),
                                                    R.drawable.icon);
         
@@ -317,6 +449,7 @@ public class SonoBusService extends Service {
             startForeground(STUDIO_NOTIFICATION_ID, notification);
         }
         studioForeground = true;
+        refreshTiles();
         
     }
     
@@ -335,6 +468,8 @@ public class SonoBusService extends Service {
     @Override
     public void onDestroy() {
        studioForeground = false;
+       if (running.get() == this) running.clear();
+       refreshTiles();
        releaseMediaSession();
        super.onDestroy();
        if (BuildConfig.DEBUG) Log.d(TAG, "SonoBus service stopped");            

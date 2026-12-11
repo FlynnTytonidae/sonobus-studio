@@ -1,0 +1,29 @@
+package com.sonosaurus.sonobus;
+import android.service.quicksettings.Tile;
+import android.service.quicksettings.TileService;
+import android.graphics.drawable.Icon;
+import android.os.Handler;
+import android.os.Looper;
+
+public class StudioMuteTile extends TileService {
+    @Override public void onStartListening() { super.onStartListening(); refresh(); }
+    @Override public void onClick() {
+        super.onClick();
+        SonoBusService service = SonoBusService.current();
+        if (service != null && service.hasActiveGroup()) {
+            service.tileAction(1);
+            new Handler(Looper.getMainLooper()).postDelayed(this::refresh, 350);
+        }
+    }
+    private void refresh() {
+        Tile tile = getQsTile();
+        if (tile == null) return;
+        SonoBusService service = SonoBusService.current();
+        boolean active = service != null && service.hasActiveGroup();
+        boolean muted = active && service.isMuted();
+        tile.setLabel("SonoBus Mic");
+        tile.setIcon(Icon.createWithResource(this, muted ? R.drawable.studio_mic_off : R.drawable.studio_mic));
+        tile.setState(!active ? Tile.STATE_UNAVAILABLE : muted ? Tile.STATE_ACTIVE : Tile.STATE_INACTIVE);
+        tile.updateTile();
+    }
+}
