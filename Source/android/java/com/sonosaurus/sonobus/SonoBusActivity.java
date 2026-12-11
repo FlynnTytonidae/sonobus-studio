@@ -46,13 +46,22 @@ public class SonoBusActivity   extends Activity
  
     SonoBusService sbService = null;
     private static WeakReference<SonoBusActivity> studioActivity = new WeakReference<>(null);
-    private native void studioNotificationAction(int action);
+    private native void studioNotificationAction(int action, long value);
     private boolean studioNotificationPermissionAsked = false;
 
     static void dispatchStudioNotificationAction(int action) {
+        dispatchStudioNotificationAction(action, 0);
+    }
+
+    static void dispatchStudioNotificationAction(int action, long value) {
         SonoBusActivity activity = studioActivity.get();
         if (activity != null && activity.cppCounterpartInstance != 0)
-            activity.studioNotificationAction(action);
+            activity.studioNotificationAction(action, value);
+    }
+
+    public final void updateStudioMedia(String name, boolean playing, long positionMs, long durationMs) {
+        if (sbService != null)
+            sbService.updateStudioMedia(name, playing, positionMs, durationMs);
     }
 
     public final void updateStudioNotification(String group, int peers, boolean muted, boolean deafened, long elapsedMs) {

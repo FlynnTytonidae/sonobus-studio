@@ -13,6 +13,14 @@ import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.os.IBinder;
 import android.os.Binder;
+import android.os.Bundle;
+import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.SystemClock;
+import android.media.session.MediaSession;
+import android.media.session.PlaybackState;
+import android.media.MediaMetadata;
 import androidx.annotation.Nullable;
 import androidx.core.app.NotificationCompat;
 
@@ -30,6 +38,138 @@ public class SonoBusService extends Service {
     private long studioSessionStart = 0;
     private static final String STUDIO_ACTION = "com.sonosaurus.sonobus.studio.NOTIFICATION_ACTION";
     private static final int STUDIO_NOTIFICATION_ID = 1555;
+    private static final int MEDIA_NOTIFICATION_ID = 1556;
+    private static final String MEDIA_CHANNEL = "studio_file_playback";
+    private MediaSession studioMediaSession;
+    private String mediaName = "";
+    private boolean mediaPlaying = false;
+    private long mediaPosition, mediaDuration;
+    private boolean mediaPublished = false;
+
+    private PendingIntent studioOpenApp() {
+        Intent intent = new Intent(this, SonoBusActivity.class);
+        intent.setAction(Intent.ACTION_MAIN);
+        intent.addCategory(Intent.CATEGORY_LAUNCHER);
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        return PendingIntent.getActivity(this, 0, intent,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+    }
+
+    private int micIcon() { return studioMuted ? R.drawable.studio_mic_off : R.drawable.studio_mic; }
+    private int hearIcon() { return studioDeafened ? R.drawable.studio_hear_off : R.drawable.studio_hear; }
+
+    private void ensureMediaSession() {
+        if (studioMediaSession != null) return;
+        studioMediaSession = new MediaSession(this, "SonoBus Studio file player");
+        studioMediaSession.setSessionActivity(studioOpenApp());
+        studioMediaSession.setCallback(new MediaSession.Callback() {
+            @Override public void onPlay() { dispatchMedia(4, 0); }
+            @Override public void onPause() { dispatchMedia(5, 0); }
+            @Override public void onStop() { dispatchMedia(5, 0); }
+            @Override public void onSkipToPrevious() { dispatchMedia(6, 0); }
+            @Override public void onSeekTo(long pos) { dispatchMedia(7, pos); }
+            @Override public void onCustomAction(String action, Bundle extras) {
+                if ("studio_mute".equals(action)) dispatchMedia(1, 0);
+                if ("studio_deafen".equals(action)) dispatchMedia(2, 0);
+                if ("studio_disconnect".equals(action)) dispatchMedia(3, 0);
+            }
+        }, new Handler(Looper.getMainLooper()));
+    }
+
+    private void dispatchMedia(int command, long value) {
+        if (studioForeground && mediaPublished && !mediaName.isEmpty())
+            SonoBusActivity.dispatchStudioNotificationAction(command, value);
+    }
+
+    private void releaseMediaSession() {
+        if (studioMediaSession != null) {
+            studioMediaSession.setActive(false);
+            studioMediaSession.release();
+            studioMediaSession = null;
+        }
+        mediaPublished = false;
+        if (mNotificationManager != null) mNotificationManager.cancel(MEDIA_NOTIFICATION_ID);
+    }
+
+    public void updateStudioMedia(String name, boolean playing, long positionMs, long durationMs) {
+        boolean changed = !mediaName.equals(name) || mediaPlaying != playing || mediaDuration != durationMs;
+        mediaName = name;
+        mediaPlaying = playing;
+        mediaPosition = Math.max(0, positionMs);
+        mediaDuration = Math.max(0, durationMs);
+        // Don't claim a media session for a call or an unopened/never-played clip.
+        if (!studioForeground || name.isEmpty() || durationMs <= 0) {
+            releaseMediaSession();
+            return;
+        }
+        if (!playing && !mediaPublished) return;
+        publishMedia(changed || !mediaPublished);
+    }
+
+    private void publishMedia(boolean refreshNotification) {
+        if (!studioForeground || mediaName.isEmpty()) return;
+        ensureMediaSession();
+        if (refreshNotification) {
+            studioMediaSession.setMetadata(new MediaMetadata.Builder()
+                    .putString(MediaMetadata.METADATA_KEY_TITLE, mediaName)
+                    .putString(MediaMetadata.METADATA_KEY_ARTIST, "SonoBus Studio")
+                    .putLong(MediaMetadata.METADATA_KEY_DURATION, mediaDuration)
+                    .build());
+        }
+        PlaybackState.Builder state = new PlaybackState.Builder()
+                .setActions(PlaybackState.ACTION_PLAY | PlaybackState.ACTION_PAUSE
+                        | PlaybackState.ACTION_PLAY_PAUSE | PlaybackState.ACTION_SEEK_TO
+                        | PlaybackState.ACTION_SKIP_TO_PREVIOUS | PlaybackState.ACTION_STOP)
+                .setState(mediaPlaying ? PlaybackState.STATE_PLAYING : PlaybackState.STATE_PAUSED,
+                        mediaPosition, mediaPlaying ? 1.0f : 0.0f, SystemClock.elapsedRealtime());
+        if (!studioGroup.isEmpty()) {
+            state.addCustomAction("studio_mute", studioMuted ? "Unmute" : "Mute", micIcon());
+            state.addCustomAction("studio_deafen", studioDeafened ? "Hear others" : "Deafen", hearIcon());
+            state.addCustomAction("studio_disconnect", "Disconnect", R.drawable.studio_hangup);
+        }
+        studioMediaSession.setPlaybackState(state.build());
+        if (!mediaPublished) studioMediaSession.setActive(true);
+        mediaPublished = true;
+        if (!refreshNotification) return;
+
+        if (Build.VERSION.SDK_INT >= 26 && mNotificationManager.getNotificationChannel(MEDIA_CHANNEL) == null) {
+            NotificationChannel channel = new NotificationChannel(MEDIA_CHANNEL,
+                    "SonoBus file playback", NotificationManager.IMPORTANCE_LOW);
+            channel.setSound(null, null);
+            channel.enableVibration(false);
+            mNotificationManager.createNotificationChannel(channel);
+        }
+        Notification.Builder builder = Build.VERSION.SDK_INT >= 26
+                ? new Notification.Builder(this, MEDIA_CHANNEL) : new Notification.Builder(this);
+        builder.setSmallIcon(R.drawable.ic_notify)
+                .setContentTitle(mediaName)
+                .setContentText("SonoBus Studio")
+                .setContentIntent(studioOpenApp())
+                .setOnlyAlertOnce(true)
+                .setShowWhen(false)
+                .setOngoing(mediaPlaying)
+                .setVisibility(Notification.VISIBILITY_PRIVATE)
+                .setCategory(Notification.CATEGORY_TRANSPORT);
+        builder.addAction(new Notification.Action.Builder(
+                mediaPlaying ? android.R.drawable.ic_media_pause : android.R.drawable.ic_media_play,
+                mediaPlaying ? "Pause" : "Play", studioAction(mediaPlaying ? 5 : 4)).build());
+        builder.addAction(new Notification.Action.Builder(android.R.drawable.ic_media_previous,
+                "Restart", studioAction(6)).build());
+        if (!studioGroup.isEmpty()) {
+            builder.addAction(new Notification.Action.Builder(micIcon(),
+                    studioMuted ? "Unmute" : "Mute", studioAction(1)).build());
+            builder.addAction(new Notification.Action.Builder(hearIcon(),
+                    studioDeafened ? "Hear others" : "Deafen", studioAction(2)).build());
+            builder.addAction(new Notification.Action.Builder(R.drawable.studio_hangup,
+                    "Disconnect", studioAction(3)).build());
+        }
+        Notification.MediaStyle style = new Notification.MediaStyle()
+                .setMediaSession(studioMediaSession.getSessionToken());
+        if (studioGroup.isEmpty()) style.setShowActionsInCompactView(0, 1);
+        else style.setShowActionsInCompactView(0, 2, 3);
+        builder.setStyle(style);
+        mNotificationManager.notify(MEDIA_NOTIFICATION_ID, builder.build());
+    }
 
     private PendingIntent studioAction(int action) {
         Intent intent = new Intent(this, SonoBusService.class);
@@ -49,8 +189,10 @@ public class SonoBusService extends Service {
         studioPeers = peers;
         studioMuted = muted;
         studioDeafened = deafened;
-        if (changed && studioForeground)
+        if (changed && studioForeground) {
             mNotificationManager.notify(STUDIO_NOTIFICATION_ID, buildStudioNotification());
+            if (mediaPublished) publishMedia(true);
+        }
     }
     
     public static final int NOTIFICATION_ID_FOREGROUND_SERVICE = 8468343;
@@ -80,6 +222,7 @@ public class SonoBusService extends Service {
         }
         else {
             studioForeground = false;
+            releaseMediaSession();
             stopForeground(true);
         }
     }
@@ -145,14 +288,20 @@ public class SonoBusService extends Service {
         notificationBuilder.setShowWhen(!studioGroup.isEmpty());
         if (!studioGroup.isEmpty()) {
             notificationBuilder.setWhen(studioSessionStart).setUsesChronometer(true);
-            notificationBuilder.addAction(android.R.drawable.ic_btn_speak_now,
+            notificationBuilder.addAction(micIcon(),
                     studioMuted ? "Unmute" : "Mute", studioAction(1));
-            notificationBuilder.addAction(android.R.drawable.ic_lock_silent_mode,
+            notificationBuilder.addAction(hearIcon(),
                     studioDeafened ? "Hear others" : "Deafen", studioAction(2));
-            notificationBuilder.addAction(android.R.drawable.ic_menu_close_clear_cancel,
+            notificationBuilder.addAction(R.drawable.studio_hangup,
                     "Disconnect", studioAction(3));
         }
-        return notificationBuilder.build();
+        Notification result = notificationBuilder.build();
+        if (Build.VERSION.SDK_INT >= 36 && !studioGroup.isEmpty()) {
+            // Stable public API extras key (Android 16 QPR / 17). Using the
+            // documented key keeps the existing compileSdk 33 build intact.
+            result.extras.putBoolean("android.requestPromotedOngoing", true);
+        }
+        return result;
     }
 
     public void doStartForeground() {
@@ -175,14 +324,18 @@ public class SonoBusService extends Service {
     public int onStartCommand(Intent intent, int flags, int startId) {
 
         if (intent != null && STUDIO_ACTION.equals(intent.getAction())) {
-            if (studioForeground && !studioGroup.isEmpty())
-                SonoBusActivity.dispatchStudioNotificationAction(intent.getIntExtra("command", 0));
+            int command = intent.getIntExtra("command", 0);
+            if (studioForeground && command >= 1 && command <= 3 && !studioGroup.isEmpty())
+                SonoBusActivity.dispatchStudioNotificationAction(command);
+            else if (command >= 4 && command <= 6)
+                dispatchMedia(command, 0);
         }
         return START_STICKY;
     }
     @Override
     public void onDestroy() {
        studioForeground = false;
+       releaseMediaSession();
        super.onDestroy();
        if (BuildConfig.DEBUG) Log.d(TAG, "SonoBus service stopped");            
 

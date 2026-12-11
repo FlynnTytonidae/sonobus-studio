@@ -61,6 +61,7 @@ extern juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter();
 
 #if JUCE_ANDROID
 #include "android/SonoBusActivity.h"
+#include "StudioAudioImport.h"
 
 #if JUCE_USE_ANDROID_OPENSLES || JUCE_USE_ANDROID_OBOE
   #include "juce_audio_devices/native/juce_HighPerformanceAudioHelpers_android.h"
@@ -775,6 +776,8 @@ public:
 #if JUCE_ANDROID
     bool studioNotificationTimerStarted = false;
     bool studioInBackground = false;
+    URL studioMediaURL;
+    String studioMediaName;
 
     void updateStudioNotification()
     {
@@ -793,13 +796,35 @@ public:
                 (jboolean) (send != nullptr && send->getValue() > 0.5f),
                 (jboolean) (recv != nullptr && recv->getValue() > 0.5f),
                 (jlong) (p->getElapsedConnectedTime() * 1000.0));
+        auto url = p->getCurrentLoadedTransportURL();
+        if (url != studioMediaURL) {
+            studioMediaURL = url;
+            studioMediaName = url.isEmpty() ? String() : StudioAudioImport::displayName(url);
+        }
+        auto& transport = p->getTransportSource();
+        auto jname = javaString(studioMediaName);
+        getEnv()->CallVoidMethod(activity.get(), SonoBusActivity.updateStudioMedia,
+                jname.get(), (jboolean) transport.isPlaying(),
+                (jlong) (transport.getCurrentPosition() * 1000.0),
+                (jlong) (transport.getLengthInSeconds() * 1000.0));
     }
 
-    void handleStudioNotificationAction(int action)
+    void handleStudioNotificationAction(int action, int64 value)
     {
         if (!mainWindow || !mainWindow->pluginHolder) return;
         auto* p = dynamic_cast<SonobusAudioProcessor*>(mainWindow->pluginHolder->processor.get());
-        if (p == nullptr || !p->isConnectedToServer() || p->getCurrentJoinedGroup().isEmpty()) return;
+        if (p == nullptr) return;
+        if (action >= 4 && action <= 7) {
+            auto& transport = p->getTransportSource();
+            if (p->getCurrentLoadedTransportURL().isEmpty() || transport.getLengthInSeconds() <= 0) return;
+            if (action == 4) transport.start();
+            else if (action == 5) transport.stop();
+            else if (action == 6) transport.setPosition(0.0);
+            else if (action == 7) transport.setPosition(jlimit(0.0, transport.getLengthInSeconds(), value / 1000.0));
+            updateStudioNotification();
+            return;
+        }
+        if (!p->isConnectedToServer() || p->getCurrentJoinedGroup().isEmpty()) return;
         auto& state = p->getValueTreeState();
         if (action == 1 || action == 2) {
             auto* param = state.getParameter(action == 1 ? SonobusAudioProcessor::paramMainSendMute
@@ -948,12 +973,12 @@ protected:
 };
 
 #if JUCE_ANDROID
-void JNICALL studioNotificationActionJni (JNIEnv*, jobject, jint action)
+void JNICALL studioNotificationActionJni (JNIEnv*, jobject, jint action, jlong value)
 {
     // Route all actions through JUCE's message thread, not the audio callback.
-    MessageManager::callAsync([action] {
+    MessageManager::callAsync([action, value] {
         if (auto* app = dynamic_cast<SonobusStandaloneFilterApp*>(JUCEApplicationBase::getInstance()))
-            app->handleStudioNotificationAction((int) action);
+            app->handleStudioNotificationAction((int) action, (int64) value);
     });
 }
 #endif
