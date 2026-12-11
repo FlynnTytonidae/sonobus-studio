@@ -928,6 +928,18 @@ void ChannelGroupView::resized()
 {
     
     mainbox.performLayout(getLocalBounds());
+
+#if JUCE_ANDROID
+    // Preserve the exact same flex geometry as the other auxiliary sources.
+    // The invisible pan control reserves the original space but does not
+    // receive touches. Right-align FX in that space beside the monitor knob.
+    if ((bool)getProperties().getWithDefault("studioPhoneRow", false) &&
+        panSlider && fxButton && monfxButton) {
+        auto slot = panSlider->getBounds();
+        const int width = jmin(slot.getWidth(), monfxButton->getWidth());
+        fxButton->setBounds(slot.removeFromRight(width));
+    }
+#endif
     
     if (panLabel) {
         panLabel->setBounds(panSlider->getBounds().removeFromTop(16).translated(0, -2));
@@ -1920,7 +1932,8 @@ void ChannelGroupsView::rebuildChannelViews(bool notify)
             mPhoneSourceButton->setTooltip("Choose phone audio source / start or stop sharing");
             mPhoneSourceButton->onClick = [this] { showPhoneMenu(mPhoneSourceButton.get(), 0); };
             row.addAndMakeVisible(mPhoneSourceButton.get());
-            row.levelSlider->setRange(0.0, 4.0, 0.0);
+            // Match File Playback and Soundboard's 0..2 range and skew, so unity sits at the same position.
+            row.getProperties().set("studioPhoneRow", true);
             row.levelSlider->onValueChange = [this] { StudioPhoneAudio::instance().gain.store((float)mPhoneChannelView->levelSlider->getValue()); };
             row.monitorSlider->setDoubleClickReturnValue(true, 0.0);
             row.monitorSlider->setTooltip("Local monitor gain (off by default to avoid duplicate audio)");
@@ -2590,10 +2603,6 @@ void ChannelGroupsView::updateLayoutForInput(bool notify)
 
             pvf->monbox.items.clear();
             pvf->monbox.flexDirection = FlexBox::Direction::row;
-            bool phoneRow = false;
-#if JUCE_ANDROID
-            phoneRow = pvf == mPhoneChannelView.get();
-#endif
             //pvf->monbox.items.add(FlexItem(minSliderWidth, minitemheight, *pvf->monitorSlider).withMargin(0).withFlex(1));
             if (isNarrow) {
                 if (!ismetorfileorsoundboard) {
@@ -2614,11 +2623,7 @@ void ChannelGroupsView::updateLayoutForInput(bool notify)
                 //if (pannervisible)
                 {
                     pvf->monbox.items.add(FlexItem(2, 3));
-                    if (phoneRow) {
-                        pvf->monbox.items.add(FlexItem(2, 3).withFlex(1));
-                        pvf->monbox.items.add(FlexItem(muteminbuttwidth, minitemheight, *pvf->fxButton).withMargin(0).withFlex(0).withMaxWidth(mutebuttwidth));
-                        pvf->monbox.items.add(FlexItem(5, 3).withFlex(1));
-                    } else pvf->monbox.items.add(FlexItem(minPannerWidth, minitemheight, *pvf->panSlider).withMargin(0).withFlex(1).withMaxWidth(maxPannerWidth));
+                    pvf->monbox.items.add(FlexItem(minPannerWidth, minitemheight, *pvf->panSlider).withMargin(0).withFlex(1).withMaxWidth(maxPannerWidth));
                     pvf->monbox.items.add(FlexItem(1, 3).withFlex(0.1).withMaxWidth(meterwidth + 10));
                 }
 
@@ -2640,9 +2645,7 @@ void ChannelGroupsView::updateLayoutForInput(bool notify)
                 pvf->monbox.items.add(FlexItem(4, 3));
 
                 //if (pannervisible) {
-                    if (phoneRow)
-                        pvf->monbox.items.add(FlexItem(mutebuttwidth, minitemheight, *pvf->fxButton).withMargin(0).withFlex(0));
-                    else pvf->monbox.items.add(FlexItem(minPannerWidth, minitemheight, *pvf->panSlider).withMargin(0).withFlex(0.25).withMaxWidth(maxPannerWidth));
+                    pvf->monbox.items.add(FlexItem(minPannerWidth, minitemheight, *pvf->panSlider).withMargin(0).withFlex(0.25).withMaxWidth(maxPannerWidth));
                     pvf->monbox.items.add(FlexItem(3, 3));
                 //}
                 //pvf->monbox.items.add(FlexItem(mutebuttwidth, minitemheight, *pvf->fxButton).withMargin(0).withFlex(0));
