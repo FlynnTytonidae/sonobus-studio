@@ -7050,6 +7050,10 @@ void SonobusAudioProcessor::prepareToPlay (double sampleRate, int samplesPerBloc
     postinputMeterSource.resize (totsendchans, meterRmsWindow);
     metMeterSource.resize (1, 2*meterRmsWindow);
     filePlaybackMeterSource.resize (fileplaychans, meterRmsWindow);
+#if JUCE_ANDROID
+    studioPhoneMeterSource.resize(2, meterRmsWindow);
+    studioPhoneBuffer.setSize(2, jmax(8192, samplesPerBlock));
+#endif
 
     if (sendMeterSource.getNumChannels() < realsendchans) {
         sendMeterSource.resize (realsendchans, meterRmsWindow);
@@ -7787,7 +7791,13 @@ void SonobusAudioProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer
 #if JUCE_ANDROID
     // Capture is a separate post-input-FX send source, never fed into the
     // local monitor or remote receive mix. No allocations or locks here.
-    StudioPhoneAudio::instance().mix(sendWorkBuffer, numSamples, sendPanChannels, getSampleRate(), !mMainSendMute.get());
+    const bool studioPhoneBlockReady = studioPhoneBuffer.getNumSamples() >= numSamples;
+    if (studioPhoneBlockReady) {
+        auto& phone = StudioPhoneAudio::instance();
+        phone.render(studioPhoneBuffer, numSamples, getSampleRate());
+        studioPhoneMeterSource.measureBlock(studioPhoneBuffer, 0, numSamples);
+        if (!mMainSendMute.get()) phone.sendTo(studioPhoneBuffer, sendWorkBuffer, numSamples, sendPanChannels);
+    }
 #endif
 
     // send meter post panning (and post file and met)
@@ -8258,6 +8268,11 @@ void SonobusAudioProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer
         mMetChannelGroup.processMonitor(metBuffer, 0, buffer, dstch, dstcnt, numSamples, fgain);
     }
 
+
+#if JUCE_ANDROID
+    if (studioPhoneBlockReady)
+        StudioPhoneAudio::instance().monitorTo(studioPhoneBuffer, buffer, numSamples, totalOutputChannels, getSampleRate());
+#endif
 
     // apply wet (output) gain to original buf, main bus only
     if (fabsf(wetnow - mLastWet) > 0.00001) {

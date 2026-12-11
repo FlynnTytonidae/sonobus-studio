@@ -427,6 +427,11 @@ protected:
     std::unique_ptr<ChannelGroupView> mFileChannelView; // used for input
     std::unique_ptr<ChannelGroupView> mMetChannelView; // used for input
     std::unique_ptr<ChannelGroupView> mSoundboardChannelView; // used for init
+#if JUCE_ANDROID
+    std::unique_ptr<ChannelGroupView> mPhoneChannelView;
+    std::unique_ptr<TextButton> mPhoneSourceButton;
+    void showPhoneMenu(Component* source, int kind);
+#endif
 
 
     std::unique_ptr<ChannelGroupEffectsView> mEffectsView;

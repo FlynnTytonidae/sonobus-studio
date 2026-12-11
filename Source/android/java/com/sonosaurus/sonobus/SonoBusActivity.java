@@ -337,16 +337,23 @@ public class SonoBusActivity   extends Activity
         });
     }
 
-    private int phoneGainDb = 0;
-    private boolean phoneMono = false, phoneMute = false, phoneHighpass = false, phoneLowpass = false, phoneCompressor = false;
-    private void applyPhoneMix() {
-        StudioPhoneCapture.gain = (float)Math.pow(10, phoneGainDb / 20.0);
-        StudioPhoneCapture.mono = phoneMono;
-        StudioPhoneCapture.muted = phoneMute;
-        StudioPhoneCapture.highpass = phoneHighpass;
-        StudioPhoneCapture.lowpass = phoneLowpass;
-        StudioPhoneCapture.compressor = phoneCompressor;
+    public final void studioPhoneSetEffects(int flags) {
+        StudioPhoneCapture.mono = (flags & 1) != 0;
+        StudioPhoneCapture.highpass = (flags & 2) != 0;
+        StudioPhoneCapture.lowpass = (flags & 4) != 0;
+        StudioPhoneCapture.compressor = (flags & 8) != 0;
     }
+
+    public final void studioPhoneCommand(int command) {
+        runOnUiThread(() -> {
+            if (isFinishing() || isDestroyed()) return;
+            if (command == 4) { stopService(new Intent(this, StudioPhoneCapture.class)); return; }
+            if (StudioPhoneCapture.running || studioCapturePrompt) return;
+            if (command == 2) { selectPhoneApps(); return; }
+            if (command == 0 || command == 1) { phoneCaptureMode = command; requestPhoneCapture(); }
+        });
+    }
+
     private void requestPhoneCapture() {
         if (Build.VERSION.SDK_INT < 29 || sbService == null || !sbService.hasActiveGroup()) {
             Toast.makeText(this, "Join a group first (Android 10+).", Toast.LENGTH_LONG).show();
@@ -382,7 +389,8 @@ public class SonoBusActivity   extends Activity
         service.putExtra("projection", data);
         service.putExtra("mode", phoneCaptureMode);
         service.putExtra("uids", phoneCaptureUids);
-        applyPhoneMix();
+        StudioPhoneCapture.gain = 1f;
+        StudioPhoneCapture.muted = false;
         try { startForegroundService(service); }
         catch (RuntimeException e) { Toast.makeText(this, "Audio sharing could not start.", Toast.LENGTH_LONG).show(); }
     }
@@ -402,89 +410,42 @@ public class SonoBusActivity   extends Activity
         Integer[] uids = choices.values().toArray(new Integer[0]);
         boolean[] checked = new boolean[uids.length];
         for (int i=0;i<uids.length;i++) for (int selected : phoneCaptureUids) if (uids[i] == selected) checked[i] = true;
-        new android.app.AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
-                .setTitle("Select audio sources")
-                .setMultiChoiceItems(names, checked, (d, which, value) -> checked[which] = value)
-                .setPositiveButton("Apply", (d, w) -> {
-                    ArrayList<Integer> selected = new ArrayList<>();
-                    for (int i=0;i<uids.length;i++) if (checked[i] && !selected.contains(uids[i])) selected.add(uids[i]);
-                    phoneCaptureUids = new int[selected.size()];
-                    for (int i=0;i<selected.size();i++) phoneCaptureUids[i] = selected.get(i);
-                    phoneCaptureMode = 2;
-                    showStudioPhoneAudio();
-                }).setNegativeButton("Cancel", (d,w) -> showStudioPhoneAudio()).show();
-    }
-
-    public final void showStudioPhoneAudio() {
-        runOnUiThread(() -> {
-            if (isFinishing() || isDestroyed()) return;
-            if (Build.VERSION.SDK_INT < 29) {
-                Toast.makeText(this, "Phone audio requires Android 10 or newer.", Toast.LENGTH_LONG).show(); return;
-            }
-            Dialog dialog = new Dialog(this);
-            dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
-            LinearLayout panel = new LinearLayout(this);
-            panel.setOrientation(LinearLayout.VERTICAL);
-            panel.setPadding(studioDp(14),studioDp(14),studioDp(14),studioDp(14));
-            panel.setBackground(studioSurface(0xff191919,0xff414141,8));
-            panel.addView(studioText("Phone audio  /  Send mixer",19,0xff4ca9e1));
-            TextView state = studioText(StudioPhoneCapture.status,13,0xffbcbcbc);
-            state.setPadding(0,studioDp(8),0,studioDp(8)); panel.addView(state);
-            ProgressBar level = new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);
-            level.setMax(60); level.setProgressTintList(ColorStateList.valueOf(0xff4ca9e1));
-            panel.addView(level,new LinearLayout.LayoutParams(-1,studioDp(8)));
-            final Handler meterHandler = new Handler(Looper.getMainLooper());
-            Runnable meter = new Runnable(){public void run(){
-                if (!dialog.isShowing()) return;
-                float peak = StudioPhoneCapture.peak;
-                double db = 20*Math.log10(Math.max(0.001,peak));
-                level.setProgress((int)Math.max(0,Math.min(60,60+db)));
-                state.setText(StudioPhoneCapture.status + (StudioPhoneCapture.running ? String.format(Locale.US,"  ·  %.1f dBFS",db) : ""));
-                meterHandler.postDelayed(this,150);
-            }};
-            RadioGroup sources = new RadioGroup(this);
-            String[] names = {"All capturable audio (no SonoBus)", "Media and games only", "Selected apps ("+phoneCaptureUids.length+")"};
-            for(int i=0;i<names.length;i++){
-                RadioButton b = new RadioButton(this); b.setId(6000+i); b.setText(names[i]); b.setTextColor(0xffdddddd);
-                b.setButtonTintList(ColorStateList.valueOf(0xff4ca9e1)); b.setTextSize(14);
-                b.setEnabled(!StudioPhoneCapture.running); sources.addView(b);
-            }
-            sources.check(6000+phoneCaptureMode);
-            sources.setOnCheckedChangeListener((g,id)-> phoneCaptureMode=id-6000);
-            panel.addView(sources);
-            TextView pick = studioSettingsButton("Choose apps", ()->{dialog.dismiss(); selectPhoneApps();});
-            pick.setEnabled(!StudioPhoneCapture.running); panel.addView(pick);
-            TextView gainLabel = studioText("Send gain: "+phoneGainDb+" dB",14,0xffdddddd);
-            gainLabel.setPadding(0,studioDp(12),0,0); panel.addView(gainLabel);
-            SeekBar gain = new SeekBar(this); gain.setMax(72); gain.setProgress(phoneGainDb+60);
-            gain.setProgressTintList(ColorStateList.valueOf(0xff4ca9e1)); panel.addView(gain);
-            gain.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
-                public void onProgressChanged(SeekBar s,int v,boolean user){phoneGainDb=v-60;gainLabel.setText("Send gain: "+phoneGainDb+" dB");applyPhoneMix();}
-                public void onStartTrackingTouch(SeekBar s){} public void onStopTrackingTouch(SeekBar s){}
-            });
-            String[] effects={"Mute phone audio","Mono (sum L/R)","High-pass 80 Hz","Low-pass 8 kHz","Compressor"};
-            boolean[] values={phoneMute,phoneMono,phoneHighpass,phoneLowpass,phoneCompressor};
-            for(int i=0;i<effects.length;i++){
-                final int index=i; CheckBox b=new CheckBox(this); b.setText(effects[i]); b.setTextSize(14); b.setTextColor(0xffdddddd);
-                b.setButtonTintList(ColorStateList.valueOf(0xff4ca9e1)); b.setChecked(values[i]); panel.addView(b);
-                b.setOnCheckedChangeListener((v,on)->{switch(index){case 0:phoneMute=on;break;case 1:phoneMono=on;break;case 2:phoneHighpass=on;break;case 3:phoneLowpass=on;break;case 4:phoneCompressor=on;break;}applyPhoneMix();});
-            }
-            panel.addView(studioText("Independent send path. Main Send Mute still mutes the entire outgoing mix. For stereo, select Send Stereo in SonoBus. Stop sharing to change sources.",12,0xffaaaaaa));
-            panel.addView(studioSettingsButton(StudioPhoneCapture.running?"Stop sharing":"Start sharing",()->{
-                dialog.dismiss();
-                if(StudioPhoneCapture.running) stopService(new Intent(this,StudioPhoneCapture.class));
-                else requestPhoneCapture();
-            }));
-            panel.addView(studioSettingsButton("Close",dialog::dismiss));
-            ScrollView scroll=new ScrollView(this);scroll.addView(panel);dialog.setContentView(scroll);dialog.show();
-            Window win=dialog.getWindow();
-            if(win!=null){win.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));win.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);win.setDimAmount(0.55f);
-                int width=Math.min(getResources().getDisplayMetrics().widthPixels-studioDp(24),studioDp(440));
-                int height=Math.min(getResources().getDisplayMetrics().heightPixels-studioDp(64),studioDp(700));
-                panel.measure(View.MeasureSpec.makeMeasureSpec(width,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(0,View.MeasureSpec.UNSPECIFIED));
-                win.setLayout(width,Math.min(height,panel.getMeasuredHeight()));}
-            meterHandler.post(meter);
-        });
+        Dialog dialog = new Dialog(this);
+        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        LinearLayout panel = new LinearLayout(this);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setPadding(studioDp(12),studioDp(12),studioDp(12),studioDp(12));
+        panel.setBackground(studioSurface(0xff191919,0xff414141,8));
+        panel.addView(studioText("Select phone audio sources",17,0xff4ca9e1));
+        panel.addView(studioText("Only apps that allow Android playback capture can be heard.",12,0xffaaaaaa));
+        ScrollView scroll = new ScrollView(this);
+        LinearLayout list = new LinearLayout(this); list.setOrientation(LinearLayout.VERTICAL);
+        for (int i=0;i<names.length;i++) {
+            final int index=i;
+            CheckBox check=new CheckBox(new android.view.ContextThemeWrapper(this,android.R.style.Theme_Material));
+            check.setText(names[i]);check.setTextSize(14);check.setTextColor(0xffdddddd);
+            check.setButtonTintList(ColorStateList.valueOf(0xff4ca9e1));check.setChecked(checked[i]);
+            check.setOnCheckedChangeListener((button,on)->checked[index]=on);
+            list.addView(check);
+        }
+        scroll.addView(list);
+        panel.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+        panel.addView(studioSettingsButton("Share selected apps", () -> {
+            ArrayList<Integer> selected=new ArrayList<>();
+            for(int i=0;i<uids.length;i++)if(checked[i]&&!selected.contains(uids[i]))selected.add(uids[i]);
+            if(selected.isEmpty()){Toast.makeText(this,"Select at least one app.",Toast.LENGTH_SHORT).show();return;}
+            phoneCaptureUids=new int[selected.size()];
+            for(int i=0;i<selected.size();i++)phoneCaptureUids[i]=selected.get(i);
+            phoneCaptureMode=2;dialog.dismiss();requestPhoneCapture();
+        }));
+        panel.addView(studioSettingsButton("Cancel",dialog::dismiss));
+        dialog.setContentView(panel);dialog.show();
+        Window w=dialog.getWindow();
+        if(w!=null){
+            w.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+            w.setLayout(Math.min(getResources().getDisplayMetrics().widthPixels-studioDp(24),studioDp(440)),
+                        Math.min(getResources().getDisplayMetrics().heightPixels-studioDp(80),studioDp(520)));
+        }
     }
 
     public final void updateStudioMedia(String name, boolean playing, long positionMs, long durationMs) {

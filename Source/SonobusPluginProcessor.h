@@ -646,6 +646,9 @@ public:
     foleys::LevelMeterSource & getOutputMeterSource() { return outputMeterSource; }
 
     foleys::LevelMeterSource & getFilePlaybackMeterSource() { return filePlaybackMeterSource; }
+#if JUCE_ANDROID
+    foleys::LevelMeterSource & getStudioPhoneMeterSource() { return studioPhoneMeterSource; }
+#endif
     foleys::LevelMeterSource & getMetronomeMeterSource() { return metMeterSource; }
 
     bool isAnythingRoutedToPeer(int index) const;
@@ -1076,6 +1079,10 @@ private:
     foleys::LevelMeterSource sendMeterSource;
     foleys::LevelMeterSource outputMeterSource;
     foleys::LevelMeterSource filePlaybackMeterSource;
+#if JUCE_ANDROID
+    foleys::LevelMeterSource studioPhoneMeterSource;
+    AudioBuffer<float> studioPhoneBuffer;
+#endif
     foleys::LevelMeterSource metMeterSource;
 
     // AOO stuff
