@@ -40,6 +40,7 @@ public:
     Button* createSliderButton (Slider&, const bool isIncrement) override;
     Label* createSliderTextBox (Slider&) override;
     
+    void drawButtonBackground(Graphics&, Button&, const Colour&, bool, bool) override;
     Font getTextButtonFont (TextButton&, int buttonHeight) override;
     void drawButtonText (Graphics& g, TextButton& button, bool /*isMouseOverButton*/, bool /*isButtonDown*/) override;
 

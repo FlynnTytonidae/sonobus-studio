@@ -21,7 +21,7 @@ public:
         title.setFont(19.0f);
         title.setJustificationType(Justification::centredLeft);
         addAndMakeVisible(title);
-        for(int i=0;i<5;++i) themes.addItem(StudioAppearance::themeName(i), i+1);
+        for(int i=0;i<7;++i) themes.addItem(StudioAppearance::themeName(i), i+1);
         const char* accents[]={"Theme default","Blue","Teal","Amber","Violet","Green","Silver","Custom hex"};
         for(int i=0;i<8;++i) colours.addItem(accents[i],i+1);
         themes.setSelectedId(pending.theme+1,dontSendNotification);
@@ -42,11 +42,11 @@ public:
         font.setTextValueSuffix("%");
         font.setValue(pending.font,dontSendNotification);
         addAndMakeVisible(font);
-        note.setText("Changes apply the next time you fully close and reopen Studio. Active calls are not interrupted.",dontSendNotification);
+        note.setText("Preview below. Apply now reloads the interface when idle; apply later preserves your current session.",dontSendNotification);
         note.setFont(12.0f);
         note.setJustificationType(Justification::centredLeft);
         addAndMakeVisible(note);
-        apply.setButtonText("Save appearance");
+        apply.setButtonText("Apply");
         reset.setButtonText("Restore original");
         addAndMakeVisible(apply); addAndMakeVisible(reset);
         auto update=[this] {
@@ -65,9 +65,7 @@ public:
                 note.setText("Enter six hexadecimal digits, for example 4CA9E1.",dontSendNotification);
                 return;
             }
-            note.setText(StudioAppearance::save(pending)
-                ? "Saved. Disconnect when convenient, fully close Studio, and reopen it."
-                : "Could not save appearance settings.",dontSendNotification);
+            saveAndAsk();
         };
         reset.onClick=[this,update] {
             pending=StudioAppearance::Settings{};
@@ -76,9 +74,7 @@ public:
             font.setValue(100,dontSendNotification);
             hex.setText(pending.custom,false);
             update();
-            note.setText(StudioAppearance::save(pending)
-                ? "Original appearance saved. Reopen Studio to apply."
-                : "Could not save appearance settings.",dontSendNotification);
+            saveAndAsk();
         };
         setSize(330, 386);
     }
@@ -94,14 +90,19 @@ public:
         g.drawText("PHONE AUDIO  /  PREVIEW",r.removeFromTop(20),Justification::centredLeft);
         auto f=r.removeFromTop(32);
         auto b=f.removeFromLeft(44).reduced(0,3);
-        g.setColour(pal.panel);g.fillRoundedRectangle(b,4);
-        g.setColour(pal.edge);g.drawRoundedRectangle(b,4,1);
+        StudioAppearance::surface(g,b,pal.panel,pending.theme);
+        if(!StudioAppearance::hardware(pending.theme)) {
+            g.setColour(pal.edge);g.drawRoundedRectangle(b,4,1);
+        }
         g.setColour(Colour(0xffeeeeee));g.drawText("FX",b,Justification::centred);
         f.removeFromLeft(10);
         auto track=f.reduced(4,13);
         g.setColour(pal.edge);g.fillRoundedRectangle(track,3);
         g.setColour(accent);g.fillRoundedRectangle(track.withWidth(track.getWidth()*0.68f),3);
-        g.setColour(knob);g.fillEllipse(track.getX()+track.getWidth()*0.68f-6,track.getCentreY()-6,12,12);
+        auto thumb=Rectangle<float>(track.getX()+track.getWidth()*0.68f-6,track.getCentreY()-6,12,12);
+        if(StudioAppearance::hardware(pending.theme))
+            StudioAppearance::surface(g,thumb.expanded(0,4),knob,pending.theme);
+        else {g.setColour(knob);g.fillEllipse(thumb);}
         g.setColour(Colour(0xffcccccc));g.setFont(11.0f);
         g.drawText(StudioAppearance::themeName(pending.theme),r,Justification::centredLeft);
     }
@@ -124,6 +125,22 @@ public:
         apply.setBounds(buttons.reduced(0,1));
     }
 private:
+    void saveAndAsk() {
+        if (!StudioAppearance::save(pending)) {
+            note.setText("Could not save appearance settings.",dontSendNotification);
+            return;
+        }
+        note.setText("Saved. Apply now or later.",dontSendNotification);
+        Component::SafePointer<StudioAppearancePanel> safe(this);
+        AlertWindow::showOkCancelBox(AlertWindow::QuestionIcon,"Apply appearance",
+            "Reload the interface now? No full app restart is needed. If a group or recording is active, apply later.",
+            "Apply now","Apply later",this,
+            ModalCallbackFunction::create([safe](int result) {
+                if(result==0) return;
+                if(!juce::studioRequestAppearanceReload() && safe)
+                    safe->note.setText("Saved. Disconnect and stop recording, then tap Apply again, or reopen Studio later.",dontSendNotification);
+            }));
+    }
     StudioAppearance::Settings pending;
     Label title,themeLabel,accentLabel,fontLabel,hexLabel,note;
     ComboBox themes,colours;

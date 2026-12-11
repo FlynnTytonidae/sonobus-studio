@@ -35,7 +35,12 @@ void SonoTextButton::drawButtonBackground(Graphics& g, bool isMouseOverButton, b
         bgcolor = bgcolor.withMultipliedBrightness(1.3);
     }
     
-    g.setColour(bgcolor);
+    if(StudioAppearance::hardware() && _buttonStyle==SonoButtonStyleNormal) {
+        StudioAppearance::surface(g,getLocalBounds().toFloat().reduced(0.5f),bgcolor,
+                                  StudioAppearance::active().theme,isButtonDown || getToggleState());
+        return;
+    }
+    StudioAppearance::surfaceFill(g,bgcolor,fillPath.getBounds());
     g.fillPath(fillPath);
     
     g.setColour(bordcolor);
@@ -402,8 +407,9 @@ void SonoTextButton::setupPath() {
     else
     {
         auto bounds = getLocalBounds().toFloat().reduced(borderOffset);
-        fillPath.addRoundedRectangle(bounds, cornerRadius);
-        borderPath.addRoundedRectangle(bounds, cornerRadius);
+        const auto radius=StudioAppearance::hardware()?StudioAppearance::corner(StudioAppearance::active().theme):cornerRadius;
+        fillPath.addRoundedRectangle(bounds, radius);
+        borderPath.addRoundedRectangle(bounds, radius);
     }
 
     

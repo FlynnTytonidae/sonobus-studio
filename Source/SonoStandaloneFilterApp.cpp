@@ -62,6 +62,7 @@ extern juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter();
 #if JUCE_ANDROID
 #include "android/SonoBusActivity.h"
 #include "StudioPhoneAudio.h"
+#include "StudioAppearance.h"
 #include "StudioAudioImport.h"
 
 #if JUCE_USE_ANDROID_OPENSLES || JUCE_USE_ANDROID_OBOE
@@ -900,6 +901,46 @@ public:
     }
     
     //==============================================================================
+#if JUCE_ANDROID
+    bool canReloadStudioAppearance() const {
+        if(!mainWindow) return false;
+        auto* p=dynamic_cast<SonobusAudioProcessor*>(mainWindow->getAudioProcessor());
+        return p && !p->isRecordingToFile() &&
+            !(p->isConnectedToServer() && p->getCurrentJoinedGroup().isNotEmpty()) &&
+            !StudioPhoneAudio::instance().isActive();
+    }
+    void reloadStudioAppearance() {
+        if(!canReloadStudioAppearance()) {
+            AlertWindow::showMessageBoxAsync(AlertWindow::InfoIcon,"Appearance saved",
+                "Finish your current session and apply the appearance again.");
+            return;
+        }
+        if(ModalComponentManager::getInstance()->cancelAllModalComponents()) {
+            Timer::callAfterDelay(180, [] {
+                if(auto* app=dynamic_cast<SonobusStandaloneFilterApp*>(JUCEApplicationBase::getInstance()))
+                    app->reloadStudioAppearance();
+            });
+            return;
+        }
+        mainWindow->pluginHolder->savePluginState();
+        mainWindow->pluginHolder->saveAudioDeviceState();
+        appProperties.saveIfNeeded();
+        LookAndFeel::setDefaultLookAndFeel(&sonoLNF);
+        mainWindow->reloadStudioEditor([] {
+            StudioAppearance::reload();
+            SonoLookAndFeel::setFontScale(StudioAppearance::androidFontScale());
+        });
+        if(auto* editor=dynamic_cast<SonobusAudioProcessorEditor*>(mainWindow->getEditor())) {
+            editor->saveSettingsIfNeeded=[this] {
+                mainWindow->pluginHolder->savePluginState();
+                mainWindow->pluginHolder->saveAudioDeviceState();
+                appProperties.saveIfNeeded();
+            };
+        }
+        mainWindow->repaint();
+    }
+#endif
+
     void systemRequestedQuit() override
     {
         DBG("Requested quit");
@@ -982,6 +1023,16 @@ protected:
 };
 
 #if JUCE_ANDROID
+bool studioRequestAppearanceReload() {
+    auto* app=dynamic_cast<SonobusStandaloneFilterApp*>(JUCEApplicationBase::getInstance());
+    if(!app || !app->canReloadStudioAppearance()) return false;
+    // Leave the button and alert callbacks before deleting the old editor.
+    Timer::callAfterDelay(180, [] {
+        if(auto* current=dynamic_cast<SonobusStandaloneFilterApp*>(JUCEApplicationBase::getInstance()))
+            current->reloadStudioAppearance();
+    });
+    return true;
+}
 void JNICALL studioPhoneSamplesJni (JNIEnv* env, jobject, jshortArray data, jint count)
 {
     if (data == nullptr || count <= 0 || count > 4096 || count > env->GetArrayLength(data)) return;

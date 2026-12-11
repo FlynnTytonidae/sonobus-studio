@@ -969,6 +969,18 @@ public:
                 
     }
     
+#if JUCE_ANDROID
+    // Recreate only the view, retaining the existing processor, device manager
+    // and audio callbacks. Caller must dismiss modal UI before invoking.
+    void reloadStudioEditor(const std::function<void()>& beforeCreate)
+    {
+        clearContentComponent();
+        beforeCreate();
+        setContentOwned(new MainContentComponent(*this), false);
+        resized();
+    }
+#endif
+
     /** Deletes and re-creates the plugin, resetting it to its default state. */
     void resetToDefaultState()
     {

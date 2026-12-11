@@ -42,8 +42,8 @@ void PeerViewInfo::paint(Graphics& g)
     //g.fillAll (Colour(0xff111111));
     //g.fillAll (Colour(0xff202020));
     
-    g.setColour(bgColor);
-    g.fillRoundedRectangle(getLocalBounds().toFloat(), 6.0f);
+    StudioAppearance::surfaceFill(g,bgColor,getLocalBounds().toFloat());
+    g.fillRoundedRectangle(getLocalBounds().toFloat(),StudioAppearance::hardware()?StudioAppearance::corner(StudioAppearance::active().theme):6.0f);
 
     g.setColour(borderColor);
     g.drawRoundedRectangle(getLocalBounds().toFloat(), 6.0f, 0.5f);

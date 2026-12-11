@@ -4431,7 +4431,11 @@ void SonobusAudioProcessorEditor::parentHierarchyChanged()
 void SonobusAudioProcessorEditor::paint (Graphics& g)
 {
     // (Our component is opaque, so we must completely fill the background with a solid colour)
-    g.fillAll (getLookAndFeel().findColour (ResizableWindow::backgroundColourId));
+    auto base=getLookAndFeel().findColour(ResizableWindow::backgroundColourId);
+    if(StudioAppearance::hardware()) {
+        StudioAppearance::surfaceFill(g,base,getLocalBounds().toFloat());
+        g.fillRect(getLocalBounds());
+    } else g.fillAll(base);
 
 }
 

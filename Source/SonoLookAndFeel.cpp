@@ -279,6 +279,18 @@ Font SonoLookAndFeel::getMenuBarFont (MenuBarComponent& menuBar, int /*itemIndex
 }
 
 //==============================================================================
+void SonoLookAndFeel::drawButtonBackground(Graphics& g, Button& b, const Colour& base,
+                                         bool over, bool down)
+{
+    if(!StudioAppearance::hardware()) {
+        LookAndFeel_V4::drawButtonBackground(g,b,base,over,down); return;
+    }
+    auto c=base.withMultipliedAlpha(b.isEnabled()?1.0f:0.45f);
+    if(over) c=c.brighter(0.12f);
+    StudioAppearance::surface(g,b.getLocalBounds().toFloat().reduced(0.5f),
+                              c,StudioAppearance::active().theme,down || b.getToggleState());
+}
+
 void SonoLookAndFeel::drawCallOutBoxBackground (CallOutBox& box, Graphics& g,
                                                const Path& path, Image& cachedImage)
 {
@@ -294,7 +306,7 @@ void SonoLookAndFeel::drawCallOutBoxBackground (CallOutBox& box, Graphics& g,
     g.drawImageAt (cachedImage, 0, 0);
     
     //g.setColour (getCurrentColourScheme().getUIColour (ColourScheme::UIColour::widgetBackground).withAlpha (0.8f));
-    g.setColour (getCurrentColourScheme().getUIColour (ColourScheme::UIColour::widgetBackground));
+    StudioAppearance::surfaceFill(g,getCurrentColourScheme().getUIColour(ColourScheme::UIColour::widgetBackground),path.getBounds());
     g.fillPath (path);
     
     g.setColour (getCurrentColourScheme().getUIColour (ColourScheme::UIColour::outline).withAlpha (0.8f));
@@ -1065,8 +1077,22 @@ void SonoLookAndFeel::drawRotarySlider (Graphics& g, int x, int y, int width, in
     const Point<float> thumbPoint (bounds.getCentreX() + arcRadius * std::cos (toAngle - MathConstants<float>::pi * 0.5f),
                                    bounds.getCentreY() + arcRadius * std::sin (toAngle - MathConstants<float>::pi * 0.5f));
     
-    g.setColour (findColour (Slider::thumbColourId));
-    g.fillEllipse (Rectangle<float> (thumbWidth, thumbWidth).withCentre (thumbPoint));
+    if(StudioAppearance::hardware()) {
+        // A shaded hardware knob inside the unchanged value arc.
+        auto face=Rectangle<float>(radius*1.15f,radius*1.15f).withCentre(bounds.getCentre());
+        Colour metal=StudioAppearance::palette(StudioAppearance::active().theme).panel;
+        ColourGradient grad(metal.brighter(0.7f),face.getX(),face.getY(),
+                            metal.darker(0.5f),face.getRight(),face.getBottom(),false);
+        g.setGradientFill(grad);g.fillEllipse(face);
+        g.setColour(Colours::black.withAlpha(0.8f));g.drawEllipse(face,1.0f);
+        auto centre=face.getCentre();
+        auto tip=centre+Point<float>(std::sin(toAngle),-std::cos(toAngle))*(face.getWidth()*0.39f);
+        auto inner=centre+Point<float>(std::sin(toAngle),-std::cos(toAngle))*(face.getWidth()*0.12f);
+        g.setColour(fill.brighter(0.25f));g.drawLine(Line<float>(inner,tip),2.0f);
+    } else {
+        g.setColour(findColour(Slider::thumbColourId));
+        g.fillEllipse(Rectangle<float>(thumbWidth,thumbWidth).withCentre(thumbPoint));
+    }
 }
 
 //==============================================================================
@@ -1253,8 +1279,19 @@ void SonoLookAndFeel::drawLinearSlider (Graphics& g, int x, int y, int width, in
         
         if (! isTwoVal)
         {
-            g.setColour (slider.findColour (Slider::thumbColourId));
-            g.fillEllipse (Rectangle<float> (static_cast<float> (thumbWidth), static_cast<float> (thumbWidth)).withCentre (isThreeVal ? thumbPoint : maxPoint));
+            if(StudioAppearance::hardware() && !isThreeVal) {
+                auto size=(float)thumbWidth;
+                auto r=Rectangle<float>(slider.isHorizontal()?size*0.85f:size*1.55f,
+                                        slider.isHorizontal()?size*1.55f:size*0.85f).withCentre(maxPoint);
+                auto col=slider.findColour(Slider::thumbColourId);
+                StudioAppearance::surface(g,r,col,StudioAppearance::active().theme);
+                g.setColour(Colours::black.withAlpha(0.65f));
+                if(slider.isHorizontal()) g.drawLine(r.getCentreX(),r.getY()+3,r.getCentreX(),r.getBottom()-3,1.0f);
+                else g.drawLine(r.getX()+3,r.getCentreY(),r.getRight()-3,r.getCentreY(),1.0f);
+            } else {
+                g.setColour(slider.findColour(Slider::thumbColourId));
+                g.fillEllipse(Rectangle<float>((float)thumbWidth,(float)thumbWidth).withCentre(isThreeVal?thumbPoint:maxPoint));
+            }
         }
         
         if (isTwoVal || isThreeVal)
@@ -1309,10 +1346,10 @@ void SonoLookAndFeel::drawDrawableButton (Graphics& g, DrawableButton& button,
     //Rectangle<float> bounds = g.getClipBounds().toFloat();
     Rectangle<float> bounds = button.getLocalBounds().toFloat();
 
-    g.setColour(button.findColour (toggleState ? DrawableButton::backgroundOnColourId
-                                   : DrawableButton::backgroundColourId));
-    //g.fillAll();
-    g.fillRoundedRectangle(bounds, cornerSize);
+    auto surfaceColour=button.findColour(toggleState?DrawableButton::backgroundOnColourId:DrawableButton::backgroundColourId);
+    if(StudioAppearance::hardware())
+        StudioAppearance::surface(g,bounds.reduced(0.5f),surfaceColour,StudioAppearance::active().theme,isButtonDown || toggleState);
+    else {g.setColour(surfaceColour);g.fillRoundedRectangle(bounds,cornerSize);}
     
     if (isButtonDown) {
         g.setColour(findColour(SonoDrawableButton::downOverlayColourId));
