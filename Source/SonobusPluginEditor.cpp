@@ -2847,7 +2847,13 @@ bool SonobusAudioProcessorEditor::loadAudioFromURL(const URL & fileurl)
         ret = true;
     }
 
-    updateTransportWithURL(fileurl);
+    updateTransportWithURL(ret ? fileurl : URL());
+#if JUCE_ANDROID
+    if (!ret && !fileurl.isEmpty())
+        AlertWindow::showMessageBoxAsync (AlertWindow::WarningIcon,
+                                           TRANS("Unable to open audio file"),
+                                           TRANS("The selected file could not be read or decoded."));
+#endif
 
     return ret;
 }

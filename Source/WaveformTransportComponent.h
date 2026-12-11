@@ -7,6 +7,7 @@
 #include "JuceHeader.h"
 
 #include "SonoUtility.h"
+#include "StudioAudioImport.h"
 #include "SonobusTypes.h"
 
 //==============================================================================
@@ -23,6 +24,7 @@ public:
                                 ApplicationCommandManager & cmdman)
                         //        Slider& slider);
         : transportSource (source),
+          audioFormats (formatManager),
            commandManager (cmdman),
           //zoomSlider (slider),
           thumbnail (512, formatManager, thumbnailCache)
@@ -78,25 +80,44 @@ public:
 
     void setURL (const URL& url)
     {
-        InputSource* inputSource = nullptr;
-
-       #if ! JUCE_IOS
-        if (url.isLocalFile())
+        if (url.isEmpty())
         {
-            inputSource = new FileInputSource (url.getLocalFile());
+            thumbnail.clear();
+            nameLabel.setText({}, dontSendNotification);
+            posLabel.setText("00:00", dontSendNotification);
+            totLabel.setText("00:00", dontSendNotification);
+            currentPositionMarker.setVisible(false);
+            currentLoopRect.setVisible(false);
+            stopTimer();
+            repaint();
+            return;
+        }
+
+        bool opened = false;
+#if JUCE_ANDROID
+        if (auto* reader = StudioAudioImport::createReader (audioFormats, url))
+        {
+            // Independent reader, same import path as playback. Avoid stale
+            // cached zero peaks from previous attempts at the same document.
+            thumbnail.setReader (reader, Random::getSystemRandom().nextInt64());
+            opened = true;
         }
         else
-       #endif
-        {
-            if (inputSource == nullptr)
-                inputSource = new URLInputSource (url);
-        }
+            thumbnail.clear();
+#else
+        InputSource* inputSource = nullptr;
+ #if ! JUCE_IOS
+        if (url.isLocalFile())
+            inputSource = new FileInputSource (url.getLocalFile());
+        else
+ #endif
+            inputSource = new URLInputSource (url);
+        opened = thumbnail.setSource (inputSource);
+#endif
 
-        if (inputSource != nullptr)
+        if (opened)
         {
-            thumbnail.setSource (inputSource);
-
-            Range<double> newRange (0.0, thumbnail.getTotalLength());
+            Range<double> newRange (0.0, transportSource.getLengthInSeconds());
             scrollbar.setRangeLimits (newRange);
             setRange (newRange);
 
@@ -112,7 +133,11 @@ public:
             selRangeEnd = lensec;
             setLoopFromSelection();
             
-            String fname = url.getFileName().isNotEmpty() ? url.getLocalFile().getFileNameWithoutExtension() : "";
+#if JUCE_ANDROID
+            String fname = StudioAudioImport::displayName (url);
+#else
+            String fname = url.isLocalFile() ? url.getLocalFile().getFileNameWithoutExtension() : url.getFileName();
+#endif
             
             nameLabel.setText(fname, dontSendNotification);
             
@@ -541,6 +566,7 @@ public:
 
 private:
     AudioTransportSource& transportSource;
+    AudioFormatManager& audioFormats;
     ApplicationCommandManager& commandManager;
     //Slider& zoomSlider;
     ScrollBar scrollbar  { false };

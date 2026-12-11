@@ -4,6 +4,7 @@
 
 
 #include "SonobusPluginProcessor.h"
+#include "StudioAudioImport.h"
 #include "SonobusPluginEditor.h"
 
 #include "RunCumulantor.h"
@@ -9602,41 +9603,16 @@ bool SonobusAudioProcessor::loadURLIntoTransport (const URL& audioURL)
     clearTransportURL();
     
     AudioFormatReader* reader = nullptr;
-    
-#if ! (JUCE_IOS || JUCE_ANDROID)
-    if (audioURL.isLocalFile())
-    {
-        reader = mFormatManager.createReaderFor (audioURL.getLocalFile());
-    }
-    else
-#endif
-    {
-        if (reader == nullptr) {
 #if JUCE_ANDROID
-            auto doc = AndroidDocument::fromDocument(audioURL);
-            if (!doc.hasValue()) {
-                DBG("Fallback to from file for audiourl: " << audioURL.toString(false));
-                doc = AndroidDocument::fromFile(audioURL.getLocalFile());
-            }
-
-            if (doc.hasValue()) {
-                if (doc.getInfo().canRead()) {
-
-                    DBG("Opening Android doc: " << doc.getUrl().toString(false));
-                    if (auto istr = doc.createInputStream()) {
-                        reader = mFormatManager.createReaderFor (std::move(istr));
-                    }
-                }
-                else {
-                    DBG("No permission to read android doc with URL: " << audioURL.toString(false));
-                }
-            }
+    reader = StudioAudioImport::createReader (mFormatManager, audioURL);
 #else
-            reader = mFormatManager.createReaderFor (audioURL.createInputStream(URL::InputStreamOptions(URL::ParameterHandling::inAddress)));
+ #if ! JUCE_IOS
+    if (audioURL.isLocalFile())
+        reader = mFormatManager.createReaderFor (audioURL.getLocalFile());
+    else
+ #endif
+        reader = mFormatManager.createReaderFor (audioURL.createInputStream (URL::InputStreamOptions (URL::ParameterHandling::inAddress)));
 #endif
-        }
-    }
-
 
     if (reader != nullptr)
     {
