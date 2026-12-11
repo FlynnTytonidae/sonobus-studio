@@ -49,50 +49,97 @@ public class SonoBusActivity   extends Activity
     private native void studioNotificationAction(int action, long value);
     private final Handler studioPermissionHandler = new Handler(Looper.getMainLooper());
     private static final int STUDIO_PERMISSION_REQUEST = 4931;
+    private static final String PERMISSION_PREFS = "studio_permissions_v13";
     private boolean studioPermissionsInFlight = false;
-    private final Runnable studioPermissionPrompt = () -> requestStudioPermissions(false);
+    private boolean studioResumed = false;
+    private int studioCancelledRequests = 0;
+    private final Runnable studioPermissionPrompt = () -> requestStudioPermissions();
 
-    private void requestStudioPermissions(boolean explicit) {
-        if (isFinishing() || isDestroyed() || !hasWindowFocus() || studioPermissionsInFlight) return;
-        android.content.SharedPreferences prefs = getSharedPreferences("studio_android", MODE_PRIVATE);
+    private void scheduleStudioPermissions(long delay) {
+        studioPermissionHandler.removeCallbacks(studioPermissionPrompt);
+        if (studioResumed && !studioPermissionsInFlight)
+            studioPermissionHandler.postDelayed(studioPermissionPrompt, delay);
+    }
+
+    private void requestStudioPermissions() {
+        if (isFinishing() || isDestroyed() || !studioResumed || studioPermissionsInFlight) return;
+        // JUCE requests microphone access separately. Wait for its permission
+        // dialog (or any other system dialog) to return focus to this window.
+        if (!hasWindowFocus()) return;
+        if (studioCancelledRequests >= 3) return;
+
+        android.content.SharedPreferences prefs = getSharedPreferences(PERMISSION_PREFS, MODE_PRIVATE);
         ArrayList<String> missing = new ArrayList<>();
         if (Build.VERSION.SDK_INT >= 33) {
-            if (checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-                    && (explicit || !prefs.getBoolean("asked_notifications", false)))
-                missing.add(android.Manifest.permission.POST_NOTIFICATIONS);
-            if (checkSelfPermission(android.Manifest.permission.READ_MEDIA_AUDIO) != PackageManager.PERMISSION_GRANTED
-                    && (explicit || !prefs.getBoolean("asked_audio_library", false)))
-                missing.add(android.Manifest.permission.READ_MEDIA_AUDIO);
-        } else if (checkSelfPermission(android.Manifest.permission.READ_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED
-                && (explicit || !prefs.getBoolean("asked_audio_library", false))) {
+            missing.add(android.Manifest.permission.POST_NOTIFICATIONS);
+            missing.add(android.Manifest.permission.READ_MEDIA_AUDIO);
+        } else {
             missing.add(android.Manifest.permission.READ_EXTERNAL_STORAGE);
         }
-        // JUCE owns the initial microphone request and its audio-device callback.
-        // Don't race it with a second RECORD_AUDIO request.
-        if (missing.isEmpty()) return;
-        android.content.SharedPreferences.Editor edit = prefs.edit();
         for (String permission : missing) {
-            if (android.Manifest.permission.POST_NOTIFICATIONS.equals(permission))
-                edit.putBoolean("asked_notifications", true);
-            else edit.putBoolean("asked_audio_library", true);
-        }
-        studioPermissionsInFlight = true;
-        try {
-            requestPermissions(missing.toArray(new String[0]), STUDIO_PERMISSION_REQUEST);
-            edit.apply();
-        } catch (RuntimeException e) {
-            studioPermissionsInFlight = false;
-            Log.w(TAG, "Permission request could not be shown", e);
+            if (checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED) continue;
+            if (prefs.getBoolean(permission, false)) continue;
+            studioPermissionsInFlight = true;
+            try {
+                // One dialog at a time, to keep notifications independent of
+                // the microphone and audio-library permission groups.
+                requestPermissions(new String[]{permission}, STUDIO_PERMISSION_REQUEST);
+            } catch (RuntimeException e) {
+                studioPermissionsInFlight = false;
+                studioCancelledRequests++;
+                Log.w(TAG, "Permission request failed: " + permission, e);
+                if (studioCancelledRequests < 3) scheduleStudioPermissions(1500);
+            }
+            return;
         }
     }
 
     @Override
     public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] results) {
         super.onRequestPermissionsResult(requestCode, permissions, results);
-        if (requestCode == STUDIO_PERMISSION_REQUEST) {
-            studioPermissionsInFlight = false;
+        if (requestCode != STUDIO_PERMISSION_REQUEST) return;
+        studioPermissionsInFlight = false;
+        if (permissions.length == 0 || results.length == 0) {
+            // Android reports competing/cancelled requests with empty arrays.
+            // Do not persist those as a user decision.
+            studioCancelledRequests++;
+        } else {
+            android.content.SharedPreferences.Editor edit =
+                    getSharedPreferences(PERMISSION_PREFS, MODE_PRIVATE).edit();
+            for (int i = 0; i < Math.min(permissions.length, results.length); i++)
+                edit.putBoolean(permissions[i], true);
+            edit.apply();
+            studioCancelledRequests = 0;
             if (sbService != null) sbService.refreshStudioNotification();
         }
+        scheduleStudioPermissions(800);
+    }
+
+    private void showStudioPermissionStatus() {
+        boolean mic = checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED;
+        boolean notifications = Build.VERSION.SDK_INT < 33
+                || checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED;
+        String audioPermission = Build.VERSION.SDK_INT >= 33
+                ? android.Manifest.permission.READ_MEDIA_AUDIO : android.Manifest.permission.READ_EXTERNAL_STORAGE;
+        boolean audio = checkSelfPermission(audioPermission) == PackageManager.PERMISSION_GRANTED;
+        new android.app.AlertDialog.Builder(this)
+                .setTitle("Studio permissions")
+                .setMessage("Microphone: " + (mic ? "Allowed" : "Not allowed")
+                        + "\nNotifications: " + (notifications ? "Allowed" : "Not allowed")
+                        + "\nMusic and audio: " + (audio ? "Allowed" : "Not allowed")
+                        + "\n\nAndroid only shows permission dialogs for permissions that are not already granted. If a request is blocked by Android, use App settings.")
+                .setPositiveButton("Request permissions", (dialog, which) -> {
+                    studioCancelledRequests = 0;
+                    // Allow a single fresh pass for each missing permission.
+                    getSharedPreferences(PERMISSION_PREFS, MODE_PRIVATE).edit().clear().apply();
+                    scheduleStudioPermissions(500);
+                })
+                .setNeutralButton("App settings", (dialog, which) -> {
+                    Intent i = new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                            Uri.parse("package:" + getPackageName()));
+                    startActivity(i);
+                })
+                .setNegativeButton("Close", null).show();
     }
 
     static void dispatchStudioNotificationAction(int action) {
@@ -138,7 +185,7 @@ public class SonoBusActivity   extends Activity
                                     + "\n\nColorOS may apply additional rules. Compact icon controls cannot be promoted.")
                             .setPositiveButton("OK", null).show())
                     .setNegativeButton("Permissions", (dialog, which) ->
-                            studioPermissionHandler.postDelayed(() -> requestStudioPermissions(true), 350))
+                            studioPermissionHandler.postDelayed(this::showStudioPermissionStatus, 350))
                     .show();
         });
     }
@@ -158,11 +205,24 @@ public class SonoBusActivity   extends Activity
     }
 
     @Override
+    protected void onPostResume() {
+        super.onPostResume();
+        studioResumed = true;
+        scheduleStudioPermissions(900);
+    }
+
+    @Override
+    protected void onPause() {
+        studioResumed = false;
+        studioPermissionHandler.removeCallbacks(studioPermissionPrompt);
+        super.onPause();
+    }
+
+    @Override
     public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
-        studioPermissionHandler.removeCallbacks(studioPermissionPrompt);
-        if (hasFocus && !studioPermissionsInFlight)
-            studioPermissionHandler.postDelayed(studioPermissionPrompt, 1200);
+        if (hasFocus) scheduleStudioPermissions(900);
+        else studioPermissionHandler.removeCallbacks(studioPermissionPrompt);
     }
 
     //==============================================================================
