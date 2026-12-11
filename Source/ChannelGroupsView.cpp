@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPLv3-or-later WITH Appstore-exception
 // Copyright (C) 2020 Jesse Chappell
 
+#include "StudioAppearance.h"
 #include "ChannelGroupsView.h"
 #if JUCE_ANDROID
 #include "StudioPhoneAudio.h"
@@ -877,8 +878,8 @@ void ChannelGroupReverbEffectsView::effectsHeaderClicked(EffectsBaseView *comp)
 
 ChannelGroupView::ChannelGroupView() : smallLnf(12), medLnf(14), sonoSliderLNF(12), panSliderLNF(12)
 {
-    bgColor = Colour::fromFloatRGBA(0.112f, 0.112f, 0.112f, 1.0f);
-    borderColor = Colour::fromFloatRGBA(0.5f, 0.5f, 0.5f, 0.3f);
+    bgColor = StudioAppearance::colour(Colour::fromFloatRGBA(0.112f, 0.112f, 0.112f, 1.0f));
+    borderColor = StudioAppearance::colour(Colour::fromFloatRGBA(0.5f, 0.5f, 0.5f, 0.3f));
 
     sonoSliderLNF.textJustification = Justification::centredLeft;
     panSliderLNF.textJustification = Justification::centredLeft;
@@ -962,20 +963,20 @@ void ChannelGroupView::resized()
 ChannelGroupsView::ChannelGroupsView(SonobusAudioProcessor& proc, bool peerMode, int peerIndex)
  : Component("pcv"),  addLnf(20), processor(proc), mPeerMode(peerMode), mPeerIndex(peerIndex)
 {
-    mutedTextColor = Colour::fromFloatRGBA(0.8, 0.5, 0.2, 1.0);
-    regularTextColor = Colour(0xa0eeeeee);; //Colour(0xc0eeeeee);
-    dimTextColor = Colour(0xa0aaaaaa); //Colour(0xc0aaaaaa);
+    mutedTextColor = StudioAppearance::colour(Colour::fromFloatRGBA(0.8, 0.5, 0.2, 1.0));
+    regularTextColor = StudioAppearance::colour(Colour(0xa0eeeeee));; //StudioAppearance::colour(Colour(0xc0eeeeee));
+    dimTextColor = StudioAppearance::colour(Colour(0xa0aaaaaa)); //StudioAppearance::colour(Colour(0xc0aaaaaa));
     //soloColor = Colour::fromFloatRGBA(0.2, 0.5, 0.8, 1.0);
-    mutedColor = Colour::fromFloatRGBA(0.6, 0.3, 0.1, 1.0);
-    soloColor = Colour::fromFloatRGBA(1.0, 1.0, 0.6, 1.0);
-    mutedBySoloColor = Colour::fromFloatRGBA(0.25, 0.125, 0.0, 1.0);
+    mutedColor = StudioAppearance::colour(Colour::fromFloatRGBA(0.6, 0.3, 0.1, 1.0));
+    soloColor = StudioAppearance::colour(Colour::fromFloatRGBA(1.0, 1.0, 0.6, 1.0));
+    mutedBySoloColor = StudioAppearance::colour(Colour::fromFloatRGBA(0.25, 0.125, 0.0, 1.0));
     
-    droppedTextColor = Colour(0xc0ee8888);
+    droppedTextColor = StudioAppearance::colour(Colour(0xc0ee8888));
 
-    outlineColor = Colour::fromFloatRGBA(0.25, 0.25, 0.25, 1.0);
+    outlineColor = StudioAppearance::colour(Colour::fromFloatRGBA(0.25, 0.25, 0.25, 1.0));
 
     //bgColor = Colour::fromFloatRGBA(0.045f, 0.045f, 0.05f, 1.0f);
-    bgColor = Colour::fromFloatRGBA(0.08f, 0.045f, 0.08f, 1.0f);
+    bgColor = StudioAppearance::colour(Colour::fromFloatRGBA(0.08f, 0.045f, 0.08f, 1.0f));
 
     mInGainSlider     = std::make_unique<Slider>(Slider::LinearHorizontal,  Slider::TextBoxAbove);
     mInGainSlider->setName("ingain");
@@ -1009,7 +1010,7 @@ ChannelGroupsView::ChannelGroupsView(SonobusAudioProcessor& proc, bool peerMode,
     };
 
     mMonDelayButton = std::make_unique<TextButton>(TRANS("Monitor Delay"));
-    mMonDelayButton->setColour(TextButton::buttonOnColourId, Colour::fromFloatRGBA(0.2, 0.5, 0.7, 0.5));
+    mMonDelayButton->setColour(TextButton::buttonOnColourId, StudioAppearance::colour(Colour::fromFloatRGBA(0.2, 0.5, 0.7, 0.5)));
     mMonDelayButton->setTooltip(TRANS("Toggle monitor delay enabled on all input groups"));
     addChildComponent(mMonDelayButton.get());
     mMonDelayButton->onClick = [this]() {
@@ -1021,7 +1022,7 @@ ChannelGroupsView::ChannelGroupsView(SonobusAudioProcessor& proc, bool peerMode,
     //mInsertLine->setCornerSize(Point<float>(6,6));
     //mInsertLine->setFill (Colour::fromFloatRGBA(0.07, 0.07, 0.07, 1.0));
     mInsertLine->setFill (Colours::transparentBlack);
-    mInsertLine->setStrokeFill (Colour::fromFloatRGBA(0.5, 0.5, 0.5, 0.75));
+    mInsertLine->setStrokeFill (StudioAppearance::colour(Colour::fromFloatRGBA(0.5, 0.5, 0.5, 0.75)));
     mInsertLine->setStrokeThickness(2);
     addChildComponent(mInsertLine.get());
 
@@ -1031,7 +1032,7 @@ ChannelGroupsView::ChannelGroupsView(SonobusAudioProcessor& proc, bool peerMode,
     addChildComponent(mDragDrawable.get());
 
     mMetFileBg = std::make_unique<DrawableRectangle>();
-    mMetFileBg->setFill (Colour::fromFloatRGBA(0.0, 0.0, 0.0, 0.75));
+    mMetFileBg->setFill (StudioAppearance::colour(Colour::fromFloatRGBA(0.0, 0.0, 0.0, 0.75)));
     //mMetFileBg->setStrokeFill (Colour::fromFloatRGBA(0.4, 0.4, 0.4, 0.3));
     mMetFileBg->setStrokeFill (Colours::transparentBlack);
     //mMetFileBg->setStrokeThickness(0.75f);
@@ -1054,8 +1055,8 @@ void ChannelGroupsView::configLevelSlider(Slider * slider, bool monmode)
     //slider->setTextValueSuffix(" dB");
     slider->setColour(Slider::textBoxBackgroundColourId, Colours::transparentBlack);
     slider->setColour(Slider::textBoxOutlineColourId, Colours::transparentBlack);
-    slider->setColour(Slider::textBoxTextColourId, Colour(0x90eeeeee));
-    slider->setColour(TooltipWindow::textColourId, Colour(0xf0eeeeee));
+    slider->setColour(Slider::textBoxTextColourId, StudioAppearance::colour(Colour(0x90eeeeee)));
+    slider->setColour(TooltipWindow::textColourId, StudioAppearance::colour(Colour(0xf0eeeeee)));
 
     
     slider->setTextBoxStyle(Slider::TextBoxAbove, true, 100, 12);
@@ -1107,8 +1108,8 @@ void ChannelGroupsView::configKnobSlider(Slider * slider)
     //slider->setPopupDisplayEnabled(true, false, this);
     slider->setColour(Slider::textBoxBackgroundColourId, Colours::transparentBlack);
     slider->setColour(Slider::textBoxOutlineColourId, Colours::transparentBlack);
-    slider->setColour(Slider::textBoxTextColourId, Colour(0x90eeeeee));
-    slider->setColour(TooltipWindow::textColourId, Colour(0xf0eeeeee));
+    slider->setColour(Slider::textBoxTextColourId, StudioAppearance::colour(Colour(0x90eeeeee)));
+    slider->setColour(TooltipWindow::textColourId, StudioAppearance::colour(Colour(0xf0eeeeee)));
     slider->setWantsKeyboardFocus(true);
 
     //slider->setLookAndFeel(&sonoSliderLNF);
@@ -1305,8 +1306,8 @@ ChannelGroupView * ChannelGroupsView::createChannelGroupView(bool first)
 
 
     if (!mPeerMode) {
-        pvf->nameEditor->setColour(TextEditor::outlineColourId, Colour(0x66666666));
-        pvf->nameEditor->setColour(TextEditor::backgroundColourId, Colours::black);
+        pvf->nameEditor->setColour(TextEditor::outlineColourId, StudioAppearance::colour(Colour(0x66666666)));
+        pvf->nameEditor->setColour(TextEditor::backgroundColourId, StudioAppearance::colour(Colours::black));
         //pvf->nameLabel->setColour(Label::outlineColourId, Colour(0x66666666));
         //pvf->nameLabel->setColour(Label::backgroundColourId, Colours::black);
         pvf->nameLabel->setTooltip(TRANS("Set name for this group that others will see"));
@@ -1410,8 +1411,8 @@ ChannelGroupView * ChannelGroupsView::createChannelGroupView(bool first)
 
 
     pvf->linkButton->setColour(SonoTextButton::outlineColourId, Colours::transparentBlack);
-    pvf->linkButton->setColour(DrawableButton::backgroundOnColourId, Colour::fromFloatRGBA(0.4, 0.35, 0.4, 0.7));
-    pvf->linkButton->setColour(DrawableButton::backgroundColourId, Colour::fromFloatRGBA(0.2, 0.2, 0.2, 0.6));
+    pvf->linkButton->setColour(DrawableButton::backgroundOnColourId, StudioAppearance::colour(Colour::fromFloatRGBA(0.4, 0.35, 0.4, 0.7)));
+    pvf->linkButton->setColour(DrawableButton::backgroundColourId, StudioAppearance::colour(Colour::fromFloatRGBA(0.2, 0.2, 0.2, 0.6)));
     pvf->linkButton->setClickingTogglesState(false);
     pvf->linkButton->setTriggeredOnMouseDown(false);
     pvf->linkButton->setLookAndFeel(&pvf->smallLnf);
@@ -1455,8 +1456,8 @@ ChannelGroupView * ChannelGroupsView::createChannelGroupView(bool first)
     pvf->monoButton = std::make_unique<SonoDrawableButton>("", DrawableButton::ButtonStyle::ImageRightOfTextLabel);
     pvf->monoButton->setForegroundImageRatio(0.1f);
     pvf->monoButton->setColour(SonoTextButton::outlineColourId, Colours::transparentBlack);
-    pvf->monoButton->setColour(DrawableButton::backgroundOnColourId, Colour::fromFloatRGBA(0.4, 0.35, 0.4, 0.7));
-    pvf->monoButton->setColour(DrawableButton::backgroundColourId, Colour::fromFloatRGBA(0.2, 0.2, 0.2, 0.6));
+    pvf->monoButton->setColour(DrawableButton::backgroundOnColourId, StudioAppearance::colour(Colour::fromFloatRGBA(0.4, 0.35, 0.4, 0.7)));
+    pvf->monoButton->setColour(DrawableButton::backgroundColourId, StudioAppearance::colour(Colour::fromFloatRGBA(0.2, 0.2, 0.2, 0.6)));
     pvf->monoButton->setLookAndFeel(&pvf->smallLnf);
     //pvf->linkButton->addListener(this);
     //pvf->linkButton->addMouseListener(this, false);
@@ -1471,7 +1472,7 @@ ChannelGroupView * ChannelGroupsView::createChannelGroupView(bool first)
     pvf->destButton->setForegroundImageRatio(0.35f);
     //pvf->destButton->setColour(SonoTextButton::outlineColourId, Colour::fromFloatRGBA(0.4, 0.4, 0.4, 0.6));
     //pvf->destButton->setColour(DrawableButton::backgroundOnColourId, Colour::fromFloatRGBA(0.4, 0.35, 0.4, 0.7));
-    pvf->destButton->setColour(DrawableButton::backgroundColourId, Colour::fromFloatRGBA(0.2, 0.2, 0.2, 0.6));
+    pvf->destButton->setColour(DrawableButton::backgroundColourId, StudioAppearance::colour(Colour::fromFloatRGBA(0.2, 0.2, 0.2, 0.6)));
     pvf->destButton->setLookAndFeel(&pvf->smallLnf);
     pvf->destButton->addListener(this);
     if (mPeerMode) {
@@ -1491,7 +1492,7 @@ ChannelGroupView * ChannelGroupsView::createChannelGroupView(bool first)
 #endif
 
     pvf->fxButton = std::make_unique<TextButton>(TRANS("FX"));
-    pvf->fxButton->setColour(TextButton::buttonOnColourId, Colour::fromFloatRGBA(0.2, 0.5, 0.7, 0.5));
+    pvf->fxButton->setColour(TextButton::buttonOnColourId, StudioAppearance::colour(Colour::fromFloatRGBA(0.2, 0.5, 0.7, 0.5)));
     pvf->fxButton->addListener(this);
     pvf->fxButton->setLookAndFeel(&pvf->medLnf);
     if (!mPeerMode) {
@@ -1503,7 +1504,7 @@ ChannelGroupView * ChannelGroupsView::createChannelGroupView(bool first)
     }
 
     pvf->monfxButton = std::make_unique<TextButton>(TRANS("M.FX"));
-    pvf->monfxButton->setColour(TextButton::buttonOnColourId, Colour::fromFloatRGBA(0.2, 0.5, 0.7, 0.5));
+    pvf->monfxButton->setColour(TextButton::buttonOnColourId, StudioAppearance::colour(Colour::fromFloatRGBA(0.2, 0.5, 0.7, 0.5)));
     pvf->monfxButton->addListener(this);
     pvf->monfxButton->setLookAndFeel(&pvf->medLnf);
     if (!mPeerMode) {
@@ -1701,7 +1702,7 @@ void ChannelGroupsView::rebuildChannelViews(bool notify)
             mMetChannelView->linkButton->setClickingTogglesState(true);
             mMetSendAttachment = std::make_unique<AudioProcessorValueTreeState::ButtonAttachment> (processor.getValueTreeState(), SonobusAudioProcessor::paramSendMetAudio, *mMetChannelView->linkButton);
             mMetChannelView->linkButton->setForegroundImageRatio(1.0f);
-            mMetChannelView->linkButton->setColour(TextButton::buttonOnColourId, Colour::fromFloatRGBA(0.2, 0.5, 0.7, 0.65));
+            mMetChannelView->linkButton->setColour(TextButton::buttonOnColourId, StudioAppearance::colour(Colour::fromFloatRGBA(0.2, 0.5, 0.7, 0.65)));
             mMetChannelView->linkButton->setColour(TextButton::buttonColourId, Colours::transparentBlack);
             mMetChannelView->linkButton->setTooltip(TRANS("Send Metronome to All"));
 
@@ -1779,7 +1780,7 @@ void ChannelGroupsView::rebuildChannelViews(bool notify)
             mFileSendAttachment = std::make_unique<AudioProcessorValueTreeState::ButtonAttachment> (processor.getValueTreeState(), SonobusAudioProcessor::paramSendFileAudio, *mFileChannelView->linkButton);
             mFileChannelView->linkButton->setButtonStyle(DrawableButton::ButtonStyle::ImageOnButtonBackground);
             mFileChannelView->linkButton->setForegroundImageRatio(1.0f);
-            mFileChannelView->linkButton->setColour(TextButton::buttonOnColourId, Colour::fromFloatRGBA(0.2, 0.5, 0.7, 0.65));
+            mFileChannelView->linkButton->setColour(TextButton::buttonOnColourId, StudioAppearance::colour(Colour::fromFloatRGBA(0.2, 0.5, 0.7, 0.65)));
             mFileChannelView->linkButton->setColour(TextButton::buttonColourId, Colours::transparentBlack);
             mFileChannelView->linkButton->setTooltip(TRANS("Send File Playback to All"));
 
@@ -1854,7 +1855,7 @@ void ChannelGroupsView::rebuildChannelViews(bool notify)
             mSoundboardSendAttachment = std::make_unique<AudioProcessorValueTreeState::ButtonAttachment> (processor.getValueTreeState(), SonobusAudioProcessor::paramSendSoundboardAudio, *mSoundboardChannelView->linkButton);
             mSoundboardChannelView->linkButton->setButtonStyle(DrawableButton::ButtonStyle::ImageOnButtonBackground);
             mSoundboardChannelView->linkButton->setForegroundImageRatio(1.0f);
-            mSoundboardChannelView->linkButton->setColour(TextButton::buttonOnColourId, Colour::fromFloatRGBA(0.2, 0.5, 0.7, 0.65));
+            mSoundboardChannelView->linkButton->setColour(TextButton::buttonOnColourId, StudioAppearance::colour(Colour::fromFloatRGBA(0.2, 0.5, 0.7, 0.65)));
             mSoundboardChannelView->linkButton->setColour(TextButton::buttonColourId, Colours::transparentBlack);
             mSoundboardChannelView->linkButton->setTooltip(TRANS("Send Soundboard to All"));
 
@@ -1915,7 +1916,7 @@ void ChannelGroupsView::rebuildChannelViews(bool notify)
             row.linkButton->setImages(img.get());
             row.linkButton->setButtonStyle(DrawableButton::ImageOnButtonBackground);
             row.linkButton->setForegroundImageRatio(1.0f);
-            row.linkButton->setColour(TextButton::buttonOnColourId, Colour::fromFloatRGBA(0.2, 0.5, 0.7, 0.65));
+            row.linkButton->setColour(TextButton::buttonOnColourId, StudioAppearance::colour(Colour::fromFloatRGBA(0.2, 0.5, 0.7, 0.65)));
             row.linkButton->setColour(TextButton::buttonColourId, Colours::transparentBlack);
             row.linkButton->setClickingTogglesState(true);
             row.linkButton->setTitle("Send Phone Audio");
@@ -3468,7 +3469,7 @@ public:
         auto& a = StudioPhoneAudio::instance();
         heading.setText("Phone Audio FX", dontSendNotification);
         heading.setFont(15.0f);
-        heading.setColour(Label::textColourId, Colour(0xffdddddd));
+        heading.setColour(Label::textColourId, StudioAppearance::colour(Colour(0xffdddddd)));
         addAndMakeVisible(heading);
         const char* names[] = {"Mono (sum L/R)", "High-pass 80 Hz", "Low-pass 8 kHz", "Mute phone audio"};
         for (int i=0;i<4;++i) {

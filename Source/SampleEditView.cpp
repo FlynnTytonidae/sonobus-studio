@@ -3,6 +3,7 @@
 
 
 
+#include "StudioAppearance.h"
 #include "SampleEditView.h"
 
 #include <utility>
@@ -66,7 +67,7 @@ void SampleEditView::createNameInputs()
     mNameLabel = std::make_unique<Label>("nameLabel", TRANS("Name"));
     mNameLabel->setJustificationType(Justification::left);
     mNameLabel->setFont(Font(14, Font::bold));
-    mNameLabel->setColour(Label::textColourId, Colour(0xeeffffff));
+    mNameLabel->setColour(Label::textColourId, StudioAppearance::colour(Colour(0xeeffffff)));
     addAndMakeVisible(mNameLabel.get());
 
     mNameInput = std::make_unique<TextEditor>("nameInput");
@@ -86,7 +87,7 @@ void SampleEditView::createFilePathInputs()
     mFilePathLabel = std::make_unique<Label>("filePathLabel", TRANS("File"));
     mFilePathLabel->setJustificationType(Justification::left);
     mFilePathLabel->setFont(Font(14, Font::bold));
-    mFilePathLabel->setColour(Label::textColourId, Colour(0xeeffffff));
+    mFilePathLabel->setColour(Label::textColourId, StudioAppearance::colour(Colour(0xeeffffff)));
     addAndMakeVisible(mFilePathLabel.get());
 
     mFilePathInput = std::make_unique<TextEditor>("filePathInput");
@@ -115,7 +116,7 @@ void SampleEditView::createColourInput()
     mColourInputLabel = std::make_unique<Label>("colourInputLabel", TRANS("Button colour"));
     mColourInputLabel->setJustificationType(Justification::left);
     mColourInputLabel->setFont(Font(14, Font::bold));
-    mColourInputLabel->setColour(Label::textColourId, Colour(0xeeffffff));
+    mColourInputLabel->setColour(Label::textColourId, StudioAppearance::colour(Colour(0xeeffffff)));
     addAndMakeVisible(mColourInputLabel.get());
 
     // Add default 11 colour buttons.
@@ -174,7 +175,7 @@ void SampleEditView::createPlaybackOptionInputs()
     mPlaybackOptionsLabel = std::make_unique<Label>("playbackOptionsLabel", TRANS("Playback options"));
     mPlaybackOptionsLabel->setJustificationType(Justification::left);
     mPlaybackOptionsLabel->setFont(Font(14, Font::bold));
-    mPlaybackOptionsLabel->setColour(Label::textColourId, Colour(0xeeffffff));
+    mPlaybackOptionsLabel->setColour(Label::textColourId, StudioAppearance::colour(Colour(0xeeffffff)));
     addAndMakeVisible(mPlaybackOptionsLabel.get());
 
 
@@ -201,7 +202,7 @@ void SampleEditView::createVolumeInputs()
     mVolumeLabel = std::make_unique<Label>("gainLabel", TRANS("Gain"));
     mVolumeLabel->setJustificationType(Justification::left);
     mVolumeLabel->setFont(Font(14, Font::bold));
-    mVolumeLabel->setColour(Label::textColourId, Colour(0xeeffffff));
+    mVolumeLabel->setColour(Label::textColourId, StudioAppearance::colour(Colour(0xeeffffff)));
     addAndMakeVisible(mVolumeLabel.get());
 
     mVolumeSlider = std::make_unique<Slider>(Slider::LinearHorizontal,  Slider::TextBoxRight);
@@ -241,7 +242,7 @@ void SampleEditView::createLoopButton()
     auto labels = std::vector<String>{TRANS("Stop at End"), TRANS("Loop at End"), TRANS("Play Next")};
 
     mLoopButton = std::make_unique<SonoMultiStateDrawableButton>("loop", std::move(loopImages), std::move(labels));
-    mLoopButton->setColour(DrawableButton::backgroundColourId, Colour::fromFloatRGBA(0.5, 0.5, 0.5, 0.3));
+    mLoopButton->setColour(DrawableButton::backgroundColourId, StudioAppearance::colour(Colour::fromFloatRGBA(0.5, 0.5, 0.5, 0.3)));
     mLoopButton->setState(initialEndPlaybackBehaviour);
     mLoopButton->onStateChange = [this]() {
         submitDialog(false);
@@ -260,7 +261,7 @@ void SampleEditView::createReplayBehaviourButton()
     buttonImages.push_back(std::move(continueImage));
     auto labels = std::vector<String>{TRANS("Replay"), TRANS("Continue")};
     mReplayBehaviourButton = std::make_unique<SonoMultiStateDrawableButton>("replayBehaviour", std::move(buttonImages), std::move(labels));
-    mReplayBehaviourButton->setColour(DrawableButton::backgroundColourId, Colour::fromFloatRGBA(0.5, 0.5, 0.5, 0.3));
+    mReplayBehaviourButton->setColour(DrawableButton::backgroundColourId, StudioAppearance::colour(Colour::fromFloatRGBA(0.5, 0.5, 0.5, 0.3)));
     mReplayBehaviourButton->setState(initialReplayBehaviour);
     mReplayBehaviourButton->onStateChange = [this]() {
         submitDialog(false);
@@ -280,7 +281,7 @@ void SampleEditView::createPlaybackBehaviourButton()
     imgs.push_back(std::move(bgImg));
     auto labels = std::vector<String>{TRANS("Simultaneous"), TRANS("Back to Back"), TRANS("Background")};
     mPlaybackBehaviourButton = std::make_unique<SonoMultiStateDrawableButton>("playbackBehaviour", std::move(imgs), std::move(labels));
-    mPlaybackBehaviourButton->setColour(DrawableButton::backgroundColourId, Colour::fromFloatRGBA(0.5, 0.5, 0.5, 0.3));
+    mPlaybackBehaviourButton->setColour(DrawableButton::backgroundColourId, StudioAppearance::colour(Colour::fromFloatRGBA(0.5, 0.5, 0.5, 0.3)));
     mPlaybackBehaviourButton->setState(initialPlaybackBehaviour);
     mPlaybackBehaviourButton->onStateChange = [this]() {
         submitDialog(false);
@@ -300,7 +301,7 @@ void SampleEditView::createButtonBehaviourButton()
     imgs.push_back(std::move(oneshotImg));
     auto labels = std::vector<String>{TRANS("Toggle"), TRANS("Hold"), TRANS("1-shot")};
     mButtonBehaviourButton = std::make_unique<SonoMultiStateDrawableButton>("buttonBehaviour", std::move(imgs), std::move(labels));
-    mButtonBehaviourButton->setColour(DrawableButton::backgroundColourId, Colour::fromFloatRGBA(0.5, 0.5, 0.5, 0.3));
+    mButtonBehaviourButton->setColour(DrawableButton::backgroundColourId, StudioAppearance::colour(Colour::fromFloatRGBA(0.5, 0.5, 0.5, 0.3)));
     mButtonBehaviourButton->setState(initialButtonBehaviour);
     mButtonBehaviourButton->onStateChange = [this]() {
         submitDialog(false);
@@ -314,7 +315,7 @@ void SampleEditView::createHotkeyInput()
     mHotkeyLabel = std::make_unique<Label>("hotkeyLabel", TRANS("Hotkey"));
     mHotkeyLabel->setJustificationType(Justification::left);
     mHotkeyLabel->setFont(Font(14, Font::bold));
-    mHotkeyLabel->setColour(Label::textColourId, Colour(0xeeffffff));
+    mHotkeyLabel->setColour(Label::textColourId, StudioAppearance::colour(Colour(0xeeffffff)));
     addAndMakeVisible(mHotkeyLabel.get());
 
     auto keyPress = juce::KeyPress(hotkeyCode);
@@ -390,7 +391,7 @@ void SampleEditView::updateColourButtonCheckmark()
 void SampleEditView::createButtonBar()
 {
     mDeleteButton = std::make_unique<SonoTextButton>(isEditMode() ? TRANS("Delete") : TRANS("Cancel"));
-    mDeleteButton->setColour(SonoTextButton::buttonColourId, Colour(0xcc911707));
+    mDeleteButton->setColour(SonoTextButton::buttonColourId, StudioAppearance::colour(Colour(0xcc911707)));
     mDeleteButton->onClick = [this]() {
         if (isEditMode()) {
             deleteSample = true;
@@ -506,7 +507,7 @@ void SampleEditView::submitDialog(bool dismiss)
 {
     auto inputtedName = mNameLabel->getText().trim();
     if (inputtedName.isEmpty()) {
-        mNameInput->setColour(TextEditor::backgroundColourId, Colour(0xcc911707));
+        mNameInput->setColour(TextEditor::backgroundColourId, StudioAppearance::colour(Colour(0xcc911707)));
         return;
     }
 
@@ -545,7 +546,7 @@ bool SampleEditView::keyPressed(const KeyPress& keyPress)
 
 void SampleEditView::paint(Graphics& g)
 {
-    g.fillAll(Colour::fromFloatRGBA(0.1, 0.1, 0.1, 1.0));
+    g.fillAll(StudioAppearance::colour(Colour::fromFloatRGBA(0.1, 0.1, 0.1, 1.0)));
 }
 
 void SampleEditView::resized()

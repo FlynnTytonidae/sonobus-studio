@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPLv3-or-later WITH Appstore-exception
 // Copyright (C) 2020 Jesse Chappell
 
+#include "StudioAppearance.h"
 #include "PeersContainerView.h"
 #include "JitterBufferMeter.h"
 #include <set>
@@ -9,8 +10,8 @@ using namespace SonoAudio;
 
 PeerViewInfo::PeerViewInfo() : smallLnf(12), medLnf(14), sonoSliderLNF(12), panSliderLNF(12)
 {
-    bgColor = Colour::fromFloatRGBA(0.112f, 0.112f, 0.112f, 1.0f);
-    borderColor = Colour::fromFloatRGBA(0.5f, 0.5f, 0.5f, 0.3f);
+    bgColor = StudioAppearance::colour(Colour::fromFloatRGBA(0.112f, 0.112f, 0.112f, 1.0f));
+    borderColor = StudioAppearance::colour(Colour::fromFloatRGBA(0.5f, 0.5f, 0.5f, 0.3f));
 
     sonoSliderLNF.textJustification = Justification::centredLeft;
     panSliderLNF.textJustification = Justification::centredLeft;
@@ -169,8 +170,8 @@ void PeerViewInfo::resized()
 
 PendingPeerViewInfo::PendingPeerViewInfo()
 {
-    bgColor = Colour::fromFloatRGBA(0.112f, 0.112f, 0.112f, 1.0f);
-    borderColor = Colour::fromFloatRGBA(0.5f, 0.5f, 0.5f, 0.3f);
+    bgColor = StudioAppearance::colour(Colour::fromFloatRGBA(0.112f, 0.112f, 0.112f, 1.0f));
+    borderColor = StudioAppearance::colour(Colour::fromFloatRGBA(0.5f, 0.5f, 0.5f, 0.3f));
 
     //Random rcol;
     //itemColor = Colour::fromHSV(rcol.nextFloat(), 0.5f, 0.2f, 1.0f);
@@ -204,18 +205,18 @@ void PendingPeerViewInfo::resized()
 PeersContainerView::PeersContainerView(SonobusAudioProcessor& proc)
  : Component("pcv"),  processor(proc)
 {
-    mutedTextColor = Colour::fromFloatRGBA(0.8, 0.5, 0.2, 1.0);
-    regularTextColor = Colour(0xa0eeeeee);; //Colour(0xc0eeeeee);
-    dimTextColor = Colour(0xa0aaaaaa); //Colour(0xc0aaaaaa);
+    mutedTextColor = StudioAppearance::colour(Colour::fromFloatRGBA(0.8, 0.5, 0.2, 1.0));
+    regularTextColor = StudioAppearance::colour(Colour(0xa0eeeeee));; //StudioAppearance::colour(Colour(0xc0eeeeee));
+    dimTextColor = StudioAppearance::colour(Colour(0xa0aaaaaa)); //StudioAppearance::colour(Colour(0xc0aaaaaa));
     //soloColor = Colour::fromFloatRGBA(0.2, 0.5, 0.8, 1.0);
-    mutedColor = Colour::fromFloatRGBA(0.6, 0.3, 0.1, 1.0);
-    soloColor = Colour::fromFloatRGBA(1.0, 1.0, 0.6, 1.0);
-    mutedBySoloColor = Colour::fromFloatRGBA(0.25, 0.125, 0.0, 1.0);
+    mutedColor = StudioAppearance::colour(Colour::fromFloatRGBA(0.6, 0.3, 0.1, 1.0));
+    soloColor = StudioAppearance::colour(Colour::fromFloatRGBA(1.0, 1.0, 0.6, 1.0));
+    mutedBySoloColor = StudioAppearance::colour(Colour::fromFloatRGBA(0.25, 0.125, 0.0, 1.0));
     
-    droppedTextColor = Colour(0xc0ee8888);
+    droppedTextColor = StudioAppearance::colour(Colour(0xc0ee8888));
 
-    outlineColor = Colour::fromFloatRGBA(0.25, 0.25, 0.25, 1.0);
-    bgColor = Colours::black;
+    outlineColor = StudioAppearance::colour(Colour::fromFloatRGBA(0.25, 0.25, 0.25, 1.0));
+    bgColor = StudioAppearance::colour(Colours::black);
 
     peerModeFull = processor.getPeerDisplayMode() == SonobusAudioProcessor::PeerDisplayModeFull;
 
@@ -230,7 +231,7 @@ PeersContainerView::PeersContainerView(SonobusAudioProcessor& proc)
     //mInsertLine->setCornerSize(Point<float>(6,6));
     //mInsertLine->setFill (Colour::fromFloatRGBA(0.07, 0.07, 0.07, 1.0));
     mInsertLine->setFill (Colours::transparentBlack);
-    mInsertLine->setStrokeFill (Colour::fromFloatRGBA(0.5, 0.5, 0.5, 0.75));
+    mInsertLine->setStrokeFill (StudioAppearance::colour(Colour::fromFloatRGBA(0.5, 0.5, 0.5, 0.75)));
     mInsertLine->setStrokeThickness(2);
     addChildComponent(mInsertLine.get());
 
@@ -243,8 +244,8 @@ void PeersContainerView::configLevelSlider(Slider * slider)
     //slider->setTextValueSuffix(" dB");
     slider->setColour(Slider::textBoxBackgroundColourId, Colours::transparentBlack);
     slider->setColour(Slider::textBoxOutlineColourId, Colours::transparentBlack);
-    slider->setColour(Slider::textBoxTextColourId, Colour(0x90eeeeee));
-    slider->setColour(TooltipWindow::textColourId, Colour(0xf0eeeeee));
+    slider->setColour(Slider::textBoxTextColourId, StudioAppearance::colour(Colour(0x90eeeeee)));
+    slider->setColour(TooltipWindow::textColourId, StudioAppearance::colour(Colour(0xf0eeeeee)));
 
     
     slider->setTextBoxStyle(Slider::TextBoxAbove, true, 80, 12);
@@ -273,8 +274,8 @@ void PeersContainerView::configKnobSlider(Slider * slider)
     //slider->setPopupDisplayEnabled(true, false, this);
     slider->setColour(Slider::textBoxBackgroundColourId, Colours::transparentBlack);
     slider->setColour(Slider::textBoxOutlineColourId, Colours::transparentBlack);
-    slider->setColour(Slider::textBoxTextColourId, Colour(0x90eeeeee));
-    slider->setColour(TooltipWindow::textColourId, Colour(0xf0eeeeee));
+    slider->setColour(Slider::textBoxTextColourId, StudioAppearance::colour(Colour(0x90eeeeee)));
+    slider->setColour(TooltipWindow::textColourId, StudioAppearance::colour(Colour(0xf0eeeeee)));
 
     //slider->setLookAndFeel(&sonoSliderLNF);
     
@@ -452,7 +453,7 @@ PeerViewInfo * PeersContainerView::createPeerViewInfo()
     
     pvf->latActiveButton = std::make_unique<SonoDrawableButton>("", DrawableButton::ButtonStyle::ImageFitted);
     pvf->latActiveButton->setColour(SonoTextButton::outlineColourId, Colours::transparentBlack);
-    pvf->latActiveButton->setColour(DrawableButton::backgroundOnColourId, Colour::fromFloatRGBA(0.4, 0.2, 0.4, 0.7));
+    pvf->latActiveButton->setColour(DrawableButton::backgroundOnColourId, StudioAppearance::colour(Colour::fromFloatRGBA(0.4, 0.2, 0.4, 0.7)));
     pvf->latActiveButton->setColour(DrawableButton::backgroundColourId, Colours::transparentBlack);
     pvf->latActiveButton->setClickingTogglesState(false);
     pvf->latActiveButton->setTriggeredOnMouseDown(false);
@@ -480,7 +481,7 @@ PeerViewInfo * PeersContainerView::createPeerViewInfo()
     pvf->bufferTimeSlider->setChangeNotificationOnlyOnRelease(true);
     pvf->bufferTimeSlider->setScrollWheelEnabled(false);
     pvf->bufferTimeSlider->setPopupDisplayEnabled(true, false, this);
-    pvf->bufferTimeSlider->setColour(Slider::trackColourId, Colour::fromFloatRGBA(0.1, 0.4, 0.6, 0.3));
+    pvf->bufferTimeSlider->setColour(Slider::trackColourId, StudioAppearance::colour(Colour::fromFloatRGBA(0.1, 0.4, 0.6, 0.3)));
 
     pvf->bufferTimeSlider->addListener(this);
 
@@ -524,7 +525,7 @@ PeerViewInfo * PeersContainerView::createPeerViewInfo()
     pvf->recvOptionsButton = std::make_unique<SonoDrawableButton>("menu", DrawableButton::ImageFitted);
     pvf->recvOptionsButton->addListener(this);
     pvf->recvOptionsButton->setColour(SonoTextButton::outlineColourId, Colours::transparentBlack);
-    pvf->recvOptionsButton->setColour(DrawableButton::backgroundOnColourId, Colour::fromFloatRGBA(0.4, 0.2, 0.4, 0.7));
+    pvf->recvOptionsButton->setColour(DrawableButton::backgroundOnColourId, StudioAppearance::colour(Colour::fromFloatRGBA(0.4, 0.2, 0.4, 0.7)));
     pvf->recvOptionsButton->setColour(DrawableButton::backgroundColourId, Colours::transparentBlack);
     pvf->recvOptionsButton->setTitle(TRANS("Receive Options"));
 
@@ -532,7 +533,7 @@ PeerViewInfo * PeersContainerView::createPeerViewInfo()
     pvf->sendOptionsButton = std::make_unique<SonoDrawableButton>("settings",  DrawableButton::ButtonStyle::ImageFitted);
     pvf->sendOptionsButton->addListener(this);
     pvf->sendOptionsButton->setColour(SonoTextButton::outlineColourId, Colours::transparentBlack);
-    pvf->sendOptionsButton->setColour(DrawableButton::backgroundOnColourId, Colour::fromFloatRGBA(0.4, 0.2, 0.4, 0.7));
+    pvf->sendOptionsButton->setColour(DrawableButton::backgroundOnColourId, StudioAppearance::colour(Colour::fromFloatRGBA(0.4, 0.2, 0.4, 0.7)));
     pvf->sendOptionsButton->setColour(DrawableButton::backgroundColourId, Colours::transparentBlack);
     pvf->sendOptionsButton->setTitle(TRANS("Send Options"));
 
@@ -680,8 +681,8 @@ PeerViewInfo * PeersContainerView::createPeerViewInfo()
     pvf->recvOptionsContainer = std::make_unique<Component>();
     pvf->recvOptionsContainer->setFocusContainerType(FocusContainerType::focusContainer);
 
-    Colour statsbgcol = Colour::fromFloatRGBA(0.07, 0.07, 0.07, 1.0); // 0.08
-    Colour statsbordcol = Colour::fromFloatRGBA(0.5, 0.5, 0.5, 0.0); // 0.5 alpha 0.25
+    Colour statsbgcol = StudioAppearance::colour(Colour::fromFloatRGBA(0.07, 0.07, 0.07, 1.0)); // 0.08
+    Colour statsbordcol = StudioAppearance::colour(Colour::fromFloatRGBA(0.5, 0.5, 0.5, 0.0)); // 0.5 alpha 0.25
     pvf->sendStatsBg = std::make_unique<DrawableRectangle>();
     pvf->sendStatsBg->setCornerSize(Point<float>(6,6));
     pvf->sendStatsBg->setFill (statsbgcol);

@@ -3,6 +3,7 @@
 
 
 
+#include "StudioAppearance.h"
 #include "SoundboardEditView.h"
 
 #include <utility>
@@ -17,7 +18,7 @@ SoundboardEditView::SoundboardEditView(std::function<void (String)> callback, co
     mMessageLabel = std::make_unique<Label>("messageLabel", TRANS("Name of the soundboard:"));
     mMessageLabel->setJustificationType(Justification::left);
     mMessageLabel->setFont(Font(12, Font::plain));
-    mMessageLabel->setColour(Label::textColourId, Colour(0xeeffffff));
+    mMessageLabel->setColour(Label::textColourId, StudioAppearance::colour(Colour(0xeeffffff)));
     addAndMakeVisible(mMessageLabel.get());
 
     mInputField = std::make_unique<TextEditor>("nameInput");
@@ -79,7 +80,7 @@ void SoundboardEditView::submitDialog()
 {
     auto inputtedName = mInputField->getText().trim();
     if (inputtedName.isEmpty()) {
-        mInputField->setColour(TextEditor::backgroundColourId, Colour(0xcc911707));
+        mInputField->setColour(TextEditor::backgroundColourId, StudioAppearance::colour(Colour(0xcc911707)));
         return;
     }
 
@@ -99,7 +100,7 @@ void SoundboardEditView::dismissDialog()
 
 void SoundboardEditView::paint(Graphics& g)
 {
-    g.fillAll(Colour(0xff131313));
+    g.fillAll(StudioAppearance::colour(Colour(0xff131313)));
 }
 
 void SoundboardEditView::resized()

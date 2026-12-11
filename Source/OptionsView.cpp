@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPLv3-or-later WITH Appstore-exception
 // Copyright (C) 2021 Jesse Chappell
 
+#include "StudioAppearance.h"
 #include "OptionsView.h"
 
 #if JUCE_ANDROID
@@ -10,6 +11,131 @@
 #endif
 
 using namespace SonoAudio;
+
+#if JUCE_ANDROID
+namespace {
+class StudioAppearancePanel final : public Component {
+public:
+    StudioAppearancePanel() : pending(StudioAppearance::load()) {
+        title.setText("Studio appearance", dontSendNotification);
+        title.setFont(19.0f);
+        title.setJustificationType(Justification::centredLeft);
+        addAndMakeVisible(title);
+        for(int i=0;i<5;++i) themes.addItem(StudioAppearance::themeName(i), i+1);
+        const char* accents[]={"Theme default","Blue","Teal","Amber","Violet","Green","Silver","Custom hex"};
+        for(int i=0;i<8;++i) colours.addItem(accents[i],i+1);
+        themes.setSelectedId(pending.theme+1,dontSendNotification);
+        colours.setSelectedId(pending.accent+1,dontSendNotification);
+        addAndMakeVisible(themes); addAndMakeVisible(colours);
+        themeLabel.setText("Theme",dontSendNotification);
+        accentLabel.setText("Accent",dontSendNotification);
+        fontLabel.setText("Text size",dontSendNotification);
+        hexLabel.setText("Custom RGB",dontSendNotification);
+        for(auto* label:{&themeLabel,&accentLabel,&fontLabel,&hexLabel}) addAndMakeVisible(label);
+        hex.setInputRestrictions(6,"0123456789abcdefABCDEF");
+        hex.setText(pending.custom,false);
+        hex.setSelectAllWhenFocused(true);
+        addAndMakeVisible(hex);
+        font.setSliderStyle(Slider::LinearHorizontal);
+        font.setRange(85,110,1);
+        font.setTextBoxStyle(Slider::TextBoxRight,false,64,28);
+        font.setTextValueSuffix("%");
+        font.setValue(pending.font,dontSendNotification);
+        addAndMakeVisible(font);
+        note.setText("Changes apply the next time you fully close and reopen Studio. Active calls are not interrupted.",dontSendNotification);
+        note.setFont(12.0f);
+        note.setJustificationType(Justification::centredLeft);
+        addAndMakeVisible(note);
+        apply.setButtonText("Save appearance");
+        reset.setButtonText("Restore original");
+        addAndMakeVisible(apply); addAndMakeVisible(reset);
+        auto update=[this] {
+            pending.theme=themes.getSelectedId()-1;
+            pending.accent=colours.getSelectedId()-1;
+            pending.font=(int)font.getValue();
+            if(StudioAppearance::validHex(hex.getText())) pending.custom=hex.getText().toUpperCase();
+            hex.setEnabled(pending.accent==7);
+            repaint();
+        };
+        themes.onChange=update; colours.onChange=update; font.onValueChange=update; hex.onTextChange=update;
+        update();
+        apply.onClick=[this,update] {
+            update();
+            if(pending.accent==7 && !StudioAppearance::validHex(hex.getText())) {
+                note.setText("Enter six hexadecimal digits, for example 4CA9E1.",dontSendNotification);
+                return;
+            }
+            note.setText(StudioAppearance::save(pending)
+                ? "Saved. Disconnect when convenient, fully close Studio, and reopen it."
+                : "Could not save appearance settings.",dontSendNotification);
+        };
+        reset.onClick=[this,update] {
+            pending=StudioAppearance::Settings{};
+            themes.setSelectedId(1,dontSendNotification);
+            colours.setSelectedId(1,dontSendNotification);
+            font.setValue(100,dontSendNotification);
+            hex.setText(pending.custom,false);
+            update();
+            note.setText(StudioAppearance::save(pending)
+                ? "Original appearance saved. Reopen Studio to apply."
+                : "Could not save appearance settings.",dontSendNotification);
+        };
+        setSize(330, 386);
+    }
+    void paint(Graphics& g) override {
+        auto r=preview.toFloat();
+        auto pal=StudioAppearance::palette(pending.theme);
+        auto accent=StudioAppearance::colourFor(Colour(0xff47b0f8),pending);
+        auto knob=StudioAppearance::colourFor(Colour(0xff9276aa),pending);
+        g.setColour(pal.base);g.fillRoundedRectangle(r,5);
+        g.setColour(pal.edge);g.drawRoundedRectangle(r,5,1);
+        r.reduce(10,8);
+        g.setColour(accent);g.setFont(13.0f);
+        g.drawText("PHONE AUDIO  /  PREVIEW",r.removeFromTop(20),Justification::centredLeft);
+        auto f=r.removeFromTop(32);
+        auto b=f.removeFromLeft(44).reduced(0,3);
+        g.setColour(pal.panel);g.fillRoundedRectangle(b,4);
+        g.setColour(pal.edge);g.drawRoundedRectangle(b,4,1);
+        g.setColour(Colour(0xffeeeeee));g.drawText("FX",b,Justification::centred);
+        f.removeFromLeft(10);
+        auto track=f.reduced(4,13);
+        g.setColour(pal.edge);g.fillRoundedRectangle(track,3);
+        g.setColour(accent);g.fillRoundedRectangle(track.withWidth(track.getWidth()*0.68f),3);
+        g.setColour(knob);g.fillEllipse(track.getX()+track.getWidth()*0.68f-6,track.getCentreY()-6,12,12);
+        g.setColour(Colour(0xffcccccc));g.setFont(11.0f);
+        g.drawText(StudioAppearance::themeName(pending.theme),r,Justification::centredLeft);
+    }
+    void resized() override {
+        auto r=getLocalBounds().reduced(9);
+        title.setBounds(r.removeFromTop(27));
+        auto row=[&](Label& l,Component& c) {
+            auto line=r.removeFromTop(35).reduced(0,3);
+            l.setBounds(line.removeFromLeft(90));
+            c.setBounds(line);
+        };
+        row(themeLabel,themes);row(accentLabel,colours);row(hexLabel,hex);row(fontLabel,font);
+        r.removeFromTop(5);
+        preview=r.removeFromTop(82);
+        r.removeFromTop(5);
+        note.setBounds(r.removeFromTop(48));
+        auto buttons=r.removeFromTop(40).reduced(0,3);
+        reset.setBounds(buttons.removeFromLeft(buttons.getWidth()/2).reduced(0,1));
+        buttons.removeFromLeft(6);
+        apply.setBounds(buttons.reduced(0,1));
+    }
+private:
+    StudioAppearance::Settings pending;
+    Label title,themeLabel,accentLabel,fontLabel,hexLabel,note;
+    ComboBox themes,colours;
+    TextEditor hex;
+    Slider font;
+    TextButton apply,reset;
+    Rectangle<int> preview;
+};
+}
+#endif
+
+
 
 class SonobusOptionsTabbedComponent : public TabbedComponent
 {
@@ -81,9 +207,9 @@ void OptionsView::initializeLanguages()
 OptionsView::OptionsView(SonobusAudioProcessor& proc, std::function<AudioDeviceManager*()> getaudiodevicemanager)
 : Component(), getAudioDeviceManager(getaudiodevicemanager), processor(proc), smallLNF(14), sonoSliderLNF(13)
 {
-    setColour (nameTextColourId, Colour::fromFloatRGBA(1.0f, 1.0f, 1.0f, 0.9f));
-    setColour (selectedColourId, Colour::fromFloatRGBA(0.0f, 0.4f, 0.8f, 0.5f));
-    setColour (separatorColourId, Colour::fromFloatRGBA(0.3f, 0.3f, 0.3f, 0.3f));
+    setColour (nameTextColourId, StudioAppearance::colour(Colour::fromFloatRGBA(1.0f, 1.0f, 1.0f, 0.9f)));
+    setColour (selectedColourId, StudioAppearance::colour(Colour::fromFloatRGBA(0.0f, 0.4f, 0.8f, 0.5f)));
+    setColour (separatorColourId, StudioAppearance::colour(Colour::fromFloatRGBA(0.3f, 0.3f, 0.3f, 0.3f)));
 
     sonoSliderLNF.textJustification = Justification::centredRight;
     sonoSliderLNF.sliderTextJustification = Justification::centredRight;
@@ -107,7 +233,7 @@ OptionsView::OptionsView(SonobusAudioProcessor& proc, std::function<AudioDeviceM
     mBufferTimeSlider->setDoubleClickReturnValue(true, 15.0);
     mBufferTimeSlider->setTextBoxIsEditable(true);
     mBufferTimeSlider->setScrollWheelEnabled(false);
-    mBufferTimeSlider->setColour(Slider::trackColourId, Colour::fromFloatRGBA(0.1, 0.4, 0.6, 0.3));
+    mBufferTimeSlider->setColour(Slider::trackColourId, StudioAppearance::colour(Colour::fromFloatRGBA(0.1, 0.4, 0.6, 0.3)));
     mBufferTimeSlider->setWantsKeyboardFocus(true);
 
     mBufferTimeSlider->setTooltip(TRANS("This controls controls the default jitter buffer size to start with. When using the Auto modes, it is recommended to keep the value at the minimum so it starts from the lowest possible value. Generally you will only want to set this higher if you are using a Manual mode default which is not recommended."));
@@ -271,6 +397,22 @@ OptionsView::OptionsView(SonobusAudioProcessor& proc, std::function<AudioDeviceM
     mOptionsDisableShortcutButton = std::make_unique<ToggleButton>(TRANS("Disable keyboard shortcuts"));
     mOptionsDisableShortcutButton->addListener(this);
 #if JUCE_ANDROID
+    mStudioAppearance = std::make_unique<TextButton>("Studio appearance");
+    mStudioAppearance->setLookAndFeel(&smallLNF);
+    mStudioAppearance->onClick = [this] {
+        auto panel = std::make_unique<StudioAppearancePanel>();
+        Component* parent = findParentComponentOfClass<AudioProcessorEditor>();
+        if (parent == nullptr) parent = getTopLevelComponent();
+        if (parent == nullptr) return;
+        auto viewport = std::make_unique<Viewport>();
+        viewport->setSize(jmax(120,jmin(panel->getWidth()+viewport->getScrollBarThickness(),parent->getWidth()-20)),
+                          jmax(100,jmin(panel->getHeight(),parent->getHeight()-36)));
+        panel->setSize(viewport->getWidth()-viewport->getScrollBarThickness(),panel->getHeight());
+        viewport->setViewedComponent(panel.release(),true);
+        auto bounds=parent->getLocalArea(nullptr,mStudioAppearance->getScreenBounds());
+        auto& box=CallOutBox::launchAsynchronously(std::move(viewport),bounds,parent,false);
+        box.setDismissalMouseClicksAreAlwaysConsumed(true);
+    };
     mStudioAndroidSettings = std::make_unique<TextButton>("Studio notifications / Live Alerts");
     mStudioAndroidSettings->setLookAndFeel(&smallLNF);
     mStudioAndroidSettings->onClick = [] {
@@ -340,7 +482,7 @@ OptionsView::OptionsView(SonobusAudioProcessor& proc, std::function<AudioDeviceM
     mOptionsAutoDropThreshSlider->setDoubleClickReturnValue(true, 2.0);
     mOptionsAutoDropThreshSlider->setTextBoxIsEditable(false);
     mOptionsAutoDropThreshSlider->setScrollWheelEnabled(false);
-    mOptionsAutoDropThreshSlider->setColour(Slider::trackColourId, Colour::fromFloatRGBA(0.1, 0.4, 0.6, 0.3));
+    mOptionsAutoDropThreshSlider->setColour(Slider::trackColourId, StudioAppearance::colour(Colour::fromFloatRGBA(0.1, 0.4, 0.6, 0.3)));
     mOptionsAutoDropThreshSlider->setWantsKeyboardFocus(true);
 
     mOptionsAutoDropThreshSlider->onValueChange = [this]() {
@@ -413,6 +555,7 @@ OptionsView::OptionsView(SonobusAudioProcessor& proc, std::function<AudioDeviceM
     mOptionsComponent->addAndMakeVisible(mOptionsDisableShortcutButton.get());
 #if JUCE_ANDROID
     mOptionsComponent->addAndMakeVisible(mStudioAndroidSettings.get());
+    mOptionsComponent->addAndMakeVisible(mStudioAppearance.get());
 #endif
 
 
@@ -502,7 +645,7 @@ OptionsView::OptionsView(SonobusAudioProcessor& proc, std::function<AudioDeviceM
         }
 
         if (firsttime) {
-            mSettingsTab->addTab(TRANS("AUDIO"), Colour::fromFloatRGBA(0.1, 0.1, 0.1, 1.0), mAudioOptionsViewport.get(), false);
+            mSettingsTab->addTab(TRANS("AUDIO"), StudioAppearance::colour(Colour::fromFloatRGBA(0.1, 0.1, 0.1, 1.0)), mAudioOptionsViewport.get(), false);
         }
 
     }
@@ -510,13 +653,13 @@ OptionsView::OptionsView(SonobusAudioProcessor& proc, std::function<AudioDeviceM
     mOtherOptionsViewport = std::make_unique<Viewport>();
     mOtherOptionsViewport->setViewedComponent(mOptionsComponent.get(), false);
 
-    mSettingsTab->addTab(TRANS("OPTIONS"),Colour::fromFloatRGBA(0.1, 0.1, 0.1, 1.0), mOtherOptionsViewport.get(), false);
+    mSettingsTab->addTab(TRANS("OPTIONS"),StudioAppearance::colour(Colour::fromFloatRGBA(0.1, 0.1, 0.1, 1.0)), mOtherOptionsViewport.get(), false);
    // mSettingsTab->addTab(TRANS("HELP"), Colour::fromFloatRGBA(0.1, 0.1, 0.1, 1.0), mHelpComponent.get(), false);
 
     mRecordOptionsViewport = std::make_unique<Viewport>();
     mRecordOptionsViewport->setViewedComponent(mRecOptionsComponent.get(), false);
 
-    mSettingsTab->addTab(TRANS("RECORDING"),Colour::fromFloatRGBA(0.1, 0.1, 0.1, 1.0), mRecordOptionsViewport.get(), false);
+    mSettingsTab->addTab(TRANS("RECORDING"),StudioAppearance::colour(Colour::fromFloatRGBA(0.1, 0.1, 0.1, 1.0)), mRecordOptionsViewport.get(), false);
 
     setFocusContainerType(FocusContainerType::keyboardFocusContainer);
 
@@ -569,7 +712,7 @@ void OptionsView::configLabel(Label *label, bool val)
 {
     if (val) {
         label->setFont(12);
-        label->setColour(Label::textColourId, Colour(0x90eeeeee));
+        label->setColour(Label::textColourId, StudioAppearance::colour(Colour(0x90eeeeee)));
         label->setJustificationType(Justification::centred);
     }
     else {
@@ -591,8 +734,8 @@ void OptionsView::configLevelSlider(Slider * slider)
     //slider->setPopupDisplayEnabled(true, false, this);
     slider->setColour(Slider::textBoxBackgroundColourId, Colours::transparentBlack);
     slider->setColour(Slider::textBoxOutlineColourId, Colours::transparentBlack);
-    slider->setColour(Slider::textBoxTextColourId, Colour(0x90eeeeee));
-    slider->setColour(TooltipWindow::textColourId, Colour(0xf0eeeeee));
+    slider->setColour(Slider::textBoxTextColourId, StudioAppearance::colour(Colour(0x90eeeeee)));
+    slider->setColour(TooltipWindow::textColourId, StudioAppearance::colour(Colour(0xf0eeeeee)));
 
     slider->setLookAndFeel(&sonoSliderLNF);
 }
@@ -833,6 +976,7 @@ void OptionsView::updateLayout()
     optionsBox.items.add(FlexItem(4, 6));
     optionsBox.items.add(FlexItem(100, 15, *mVersionLabel).withMargin(2).withFlex(0));
 #if JUCE_ANDROID
+    optionsBox.items.add(FlexItem(100, minitemheight, *mStudioAppearance).withMargin(4).withFlex(0));
     optionsBox.items.add(FlexItem(100, minitemheight, *mStudioAndroidSettings).withMargin(4).withFlex(0));
 #endif
     optionsBox.items.add(FlexItem(4, 4));

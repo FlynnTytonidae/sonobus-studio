@@ -4,6 +4,7 @@
 
 #pragma once
 
+#include "StudioAppearance.h"
 #include "JuceHeader.h"
 
 #include "SonoUtility.h"
@@ -30,19 +31,19 @@ public:
           thumbnail (512, formatManager, thumbnailCache)
     {
         posLabel.setFont(14);
-        posLabel.setColour(Label::textColourId, Colour::fromFloatRGBA(0.8, 0.8, 0.8, 0.8).withAlpha(0.8f));
+        posLabel.setColour(Label::textColourId, StudioAppearance::colour(Colour::fromFloatRGBA(0.8, 0.8, 0.8, 0.8)).withAlpha(0.8f));
         posLabel.setJustificationType(Justification::bottomLeft);
 
         totLabel.setFont(14);
-        totLabel.setColour(Label::textColourId, Colour::fromFloatRGBA(0.8, 0.8, 0.8, 0.8).withAlpha(0.8f));
+        totLabel.setColour(Label::textColourId, StudioAppearance::colour(Colour::fromFloatRGBA(0.8, 0.8, 0.8, 0.8)).withAlpha(0.8f));
         totLabel.setJustificationType(Justification::bottomRight);
 
         nameLabel.setFont(12);
-        nameLabel.setColour(Label::textColourId, Colour::fromFloatRGBA(0.8, 0.8, 0.8, 0.8).withAlpha(0.8f));
+        nameLabel.setColour(Label::textColourId, StudioAppearance::colour(Colour::fromFloatRGBA(0.8, 0.8, 0.8, 0.8)).withAlpha(0.8f));
         nameLabel.setJustificationType(Justification::centredTop);
         nameLabel.setMinimumHorizontalScale(0.5f);
         
-        wavecolor = Colour::fromFloatRGBA(0.2, 0.5, 0.7, 1.0);
+        wavecolor = StudioAppearance::colour(Colour::fromFloatRGBA(0.2, 0.5, 0.7, 1.0));
         thumbnail.addChangeListener (this);
 
         addAndMakeVisible (scrollbar);
@@ -55,8 +56,8 @@ public:
         currentPositionMarker.setFill (Colours::white.withAlpha (0.85f));
         addAndMakeVisible (currentPositionMarker);
 
-        selcolor = Colour::fromFloatRGBA(0.6, 0.6, 0.6, 0.3);
-        loopcolor = Colour::fromFloatRGBA(0.7, 0.2, 0.5, 0.35);
+        selcolor = StudioAppearance::colour(Colour::fromFloatRGBA(0.6, 0.6, 0.6, 0.3));
+        loopcolor = StudioAppearance::colour(Colour::fromFloatRGBA(0.7, 0.2, 0.5, 0.35));
         
         currentLoopRect.setFill (selcolor);
         currentLoopRect.setCornerSize(Point<float>(4.0f,4.0f));

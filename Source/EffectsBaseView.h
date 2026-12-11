@@ -4,6 +4,7 @@
 
 #pragma once
 
+#include "StudioAppearance.h"
 #include "JuceHeader.h"
 
 #include "SonobusPluginProcessor.h"
@@ -18,7 +19,7 @@ class EffectsBaseView    : public Component
 public:
     EffectsBaseView() : sonoSliderLNF(14), smallLNF(12)
     {
-        bgColor = Colour(0xff101010);
+        bgColor = StudioAppearance::colour(Colour(0xff101010));
 
         headerComponent.addAndMakeVisible(enableButton);
         headerComponent.addAndMakeVisible(titleLabel);
@@ -98,8 +99,8 @@ public:
         
         FlexBox headerBox;
         EffectsBaseView & parent;
-        Colour normalColor = { Colour(0xff2a2a2a) };
-        Colour enabledColor = { Colour::fromFloatRGBA(0.2f, 0.5f, 0.7f, 0.5f) };
+        Colour normalColor = { StudioAppearance::colour(Colour(0xff2a2a2a)) };
+        Colour enabledColor = { StudioAppearance::colour(Colour::fromFloatRGBA(0.2f, 0.5f, 0.7f, 0.5f)) };
         bool mouseIsOver = false;
     };
     
@@ -163,8 +164,8 @@ protected:
         //slider->setPopupDisplayEnabled(true, false, this);
         slider.setColour(Slider::textBoxBackgroundColourId, Colours::transparentBlack);
         slider.setColour(Slider::textBoxOutlineColourId, Colours::transparentBlack);
-        slider.setColour(Slider::textBoxTextColourId, Colour(0x77eeeeee));
-        slider.setColour(TooltipWindow::textColourId, Colour(0xf0eeeeee));
+        slider.setColour(Slider::textBoxTextColourId, StudioAppearance::colour(Colour(0x77eeeeee)));
+        slider.setColour(TooltipWindow::textColourId, StudioAppearance::colour(Colour(0xf0eeeeee)));
         slider.setLookAndFeel(&sonoSliderLNF);
     }
     
@@ -181,7 +182,7 @@ protected:
         //slider.setColour(Slider::textBoxBackgroundColourId, Colours::transparentBlack);
         //slider.setColour(Slider::textBoxOutlineColourId, Colours::transparentBlack);
         //slider.setColour(Slider::textBoxTextColourId, Colour(0x90eeeeee));
-        slider.setColour(TooltipWindow::textColourId, Colour(0xf0eeeeee));
+        slider.setColour(TooltipWindow::textColourId, StudioAppearance::colour(Colour(0xf0eeeeee)));
         //slider.setLookAndFeel(&sonoSliderLNF);
     }
 
@@ -190,8 +191,8 @@ protected:
         //slider->setTextValueSuffix(" dB");
         slider.setColour(Slider::textBoxBackgroundColourId, Colours::transparentBlack);
         slider.setColour(Slider::textBoxOutlineColourId, Colours::transparentBlack);
-        slider.setColour(Slider::textBoxTextColourId, Colour(0x90eeeeee));
-        slider.setColour(TooltipWindow::textColourId, Colour(0xf0eeeeee));
+        slider.setColour(Slider::textBoxTextColourId, StudioAppearance::colour(Colour(0x90eeeeee)));
+        slider.setColour(TooltipWindow::textColourId, StudioAppearance::colour(Colour(0xf0eeeeee)));
         slider.setWantsKeyboardFocus(true);
 
         slider.setTextBoxStyle(Slider::TextBoxAbove, true, 100, 12);
@@ -220,10 +221,10 @@ protected:
     {
         if (bright) {
             label.setFont(13);
-            label.setColour(Label::textColourId, Colour(0xffeeeeee));
+            label.setColour(Label::textColourId, StudioAppearance::colour(Colour(0xffeeeeee)));
         } else {
             label.setFont(12);
-            label.setColour(Label::textColourId, Colour(0xc0eeeeee));            
+            label.setColour(Label::textColourId, StudioAppearance::colour(Colour(0xc0eeeeee)));            
         }
         label.setJustificationType(Justification::centred);
         label.setMinimumHorizontalScale(0.5);

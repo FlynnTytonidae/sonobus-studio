@@ -3,6 +3,7 @@
 
 
 
+#include "StudioAppearance.h"
 #include "ChatView.h"
 #include "GenericItemChooser.h"
 #include "SonoLookAndFeel.h"
@@ -62,12 +63,12 @@ ChatView::ChatView(SonobusAudioProcessor& proc, AooServerConnectionInfo & connec
     mTitleLabel = std::make_unique<Label>("title", TRANS("Chat"));
     mTitleLabel->setJustificationType(Justification::centred);
     mTitleLabel->setFont(Font(18, Font::bold));
-    mTitleLabel->setColour(Label::textColourId, Colour(0xeeffffff));
+    mTitleLabel->setColour(Label::textColourId, StudioAppearance::colour(Colour(0xeeffffff)));
 
     mChatTabs = std::make_unique<SonobusChatTabbedButtonBar>(TabbedButtonBar::Orientation::TabsAtBottom, *this);
     mChatTabs->setMinimumTabScaleFactor(0.2f);
     //mChatTabs->setColour(TabbedButtonBar::frontTextColourId, Colour::fromFloatRGBA(0.4, 0.8, 1.0, 1.0));
-    mChatTabs->setColour(TabbedButtonBar::frontOutlineColourId, Colour::fromFloatRGBA(0.5, 0.9, 1.0, 0.7));
+    mChatTabs->setColour(TabbedButtonBar::frontOutlineColourId, StudioAppearance::colour(Colour::fromFloatRGBA(0.5, 0.9, 1.0, 0.7)));
     
     mChatTextEditor = std::make_unique<TextEditor>();
     mChatTextEditor->setReadOnly(true);
@@ -80,7 +81,7 @@ ChatView::ChatView(SonobusAudioProcessor& proc, AooServerConnectionInfo & connec
     mChatSendTextEditor = std::make_unique<FocusTextEditor>();
     mChatSendTextEditor->setMultiLine(true);
     mChatSendTextEditor->setScrollbarsShown(true);
-    mChatSendTextEditor->setTextToShowWhenEmpty(TRANS("Enter message here..."), Colour(0x88bbbbbb));
+    mChatSendTextEditor->setTextToShowWhenEmpty(TRANS("Enter message here..."), StudioAppearance::colour(Colour(0x88bbbbbb)));
     mChatSendTextEditor->setTitle(TRANS("Message Text"));
     mChatSendTextEditor->onReturnKey = [this]() {
         commitChatMessage();
@@ -138,7 +139,7 @@ ChatView::ChatView(SonobusAudioProcessor& proc, AooServerConnectionInfo & connec
     //mChatSendButton->setButtonText(TRANS("Send"));
     //mChatSendButton->onClick = [this]() { commitChatMessage(); };
 
-    mChatTabs->addTab(TRANS("ALL"), Colour::fromFloatRGBA(0.1, 0.1, 0.1, 1.0), 0);
+    mChatTabs->addTab(TRANS("ALL"), StudioAppearance::colour(Colour::fromFloatRGBA(0.1, 0.1, 0.1, 1.0)), 0);
     
     addAndMakeVisible(mChatTabs.get());
     addAndMakeVisible(mChatTextEditor.get());
@@ -207,7 +208,7 @@ ChatView::~ChatView()
 
 void ChatView::paint (Graphics& g)
 {
-    g.fillAll (Colour(0xff272727));
+    g.fillAll (StudioAppearance::colour(Colour(0xff272727)));
 }
 
 void ChatView::resized()
@@ -319,7 +320,7 @@ void ChatView::updateTitles()
         mesg = name + TRANS(" is not connected");
         mChatSendTextEditor->clear();
     }
-    mChatSendTextEditor->setTextToShowWhenEmpty(mesg, Colour(0x88bbbbbb));
+    mChatSendTextEditor->setTextToShowWhenEmpty(mesg, StudioAppearance::colour(Colour(0x88bbbbbb)));
     mChatSendTextEditor->repaint();
     auto titletext = TRANS("Chat") + String(" : ") + name;
     mTitleLabel->setText(titletext, dontSendNotification);
@@ -748,7 +749,7 @@ void ChatView::setMesgUnreadForTab(const String & name, bool flag)
 void ChatView::appendPrivateChatTab(const String & name, bool setcurrent)
 {
     auto usecolor = getOrGenerateUserColor(name);
-    mChatTabs->addTab(name, Colour::fromFloatRGBA(0.1, 0.1, 0.1, 1.0), mChatTabs->getNumTabs());
+    mChatTabs->addTab(name, StudioAppearance::colour(Colour::fromFloatRGBA(0.1, 0.1, 0.1, 1.0)), mChatTabs->getNumTabs());
     if (auto button = mChatTabs->getTabButton(mChatTabs->getNumTabs()-1)) {
         button->setColour(TabbedButtonBar::tabTextColourId, usecolor);
         button->setColour(TabbedButtonBar::frontTextColourId, usecolor);

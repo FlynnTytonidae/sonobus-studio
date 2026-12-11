@@ -2,6 +2,7 @@
 // Copyright (C) 2020 Jesse Chappell
 
 
+#include "StudioAppearance.h"
 #include "SonoTextButton.h"
 #include "SonoLookAndFeel.h"
 #include <math.h>
@@ -26,7 +27,7 @@ void SonoTextButton::setButtonStyle(SonoButtonStyle style)
 void SonoTextButton::drawButtonBackground(Graphics& g, bool isMouseOverButton, bool isButtonDown)
 {
     Colour bgcolor = findColour (getToggleState() ? buttonOnColourId : buttonColourId);
-    Colour bordcolor =  isColourSpecified(outlineColourId) ? findColour (outlineColourId) : Colour::fromFloatRGBA(0.3, 0.3, 0.3, 0.5);
+    Colour bordcolor =  isColourSpecified(outlineColourId) ? findColour (outlineColourId) : StudioAppearance::colour(Colour::fromFloatRGBA(0.3, 0.3, 0.3, 0.5));
 
     if (isButtonDown) {
         bgcolor = bgcolor.withMultipliedBrightness(1.8);

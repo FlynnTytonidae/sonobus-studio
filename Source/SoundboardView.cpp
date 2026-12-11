@@ -3,6 +3,7 @@
 
 
 
+#include "StudioAppearance.h"
 #include <sstream>
 
 #include "SoundboardView.h"
@@ -27,7 +28,7 @@ SoundboardView::SoundboardView(SonobusAudioProcessor& audioproc, SoundboardChann
     
     mInsertLine = std::make_unique<DrawableRectangle>();
     mInsertLine->setFill (Colours::transparentBlack);
-    mInsertLine->setStrokeFill (Colour::fromFloatRGBA(0.5, 0.5, 0.5, 0.75));
+    mInsertLine->setStrokeFill (StudioAppearance::colour(Colour::fromFloatRGBA(0.5, 0.5, 0.5, 0.75)));
     mInsertLine->setStrokeThickness(2);
     addChildComponent(mInsertLine.get());
 
@@ -88,7 +89,7 @@ void SoundboardView::createSoundboardTitleLabel()
     mTitleLabel = std::make_unique<Label>("title", TRANS("Soundboard"));
     mTitleLabel->setJustificationType(Justification::centred);
     mTitleLabel->setFont(Font(TITLE_FONT_HEIGHT, Font::bold));
-    mTitleLabel->setColour(Label::textColourId, Colour(0xeeffffff));
+    mTitleLabel->setColour(Label::textColourId, StudioAppearance::colour(Colour(0xeeffffff)));
     addAndMakeVisible(mTitleLabel.get());
 }
 
@@ -123,7 +124,7 @@ void SoundboardView::createSoundboardSelectionPanel()
 {
     mBoardSelectComboBox = std::make_unique<SonoChoiceButton>();
     mBoardSelectComboBox->setTitle(TRANS("Select Soundboard"));
-    mBoardSelectComboBox->setColour(SonoTextButton::outlineColourId, Colour::fromFloatRGBA(0.6, 0.6, 0.6, 0.4));
+    mBoardSelectComboBox->setColour(SonoTextButton::outlineColourId, StudioAppearance::colour(Colour::fromFloatRGBA(0.6, 0.6, 0.6, 0.4)));
     mBoardSelectComboBox->addChoiceListener(this);
     addAndMakeVisible(mBoardSelectComboBox.get());
 
@@ -144,7 +145,7 @@ void SoundboardView::createControlPanel()
     mHotkeyStateButton->setForegroundImageRatio(0.75f);
     mHotkeyStateButton->setClickingTogglesState(true);
     mHotkeyStateButton->setColour(DrawableButton::backgroundColourId, Colours::transparentBlack);
-    mHotkeyStateButton->setColour(DrawableButton::backgroundOnColourId, Colour::fromFloatRGBA(0.2, 0.2, 0.2, 0.7));
+    mHotkeyStateButton->setColour(DrawableButton::backgroundOnColourId, StudioAppearance::colour(Colour::fromFloatRGBA(0.2, 0.2, 0.2, 0.7)));
     mHotkeyStateButton->setTitle(TRANS("Toggle hotkeys"));
     mHotkeyStateButton->setTooltip(TRANS("Toggles whether sound samples can be played using hotkeys."));
     mHotkeyStateButton->setToggleState(processor->isHotkeysMuted(), NotificationType::dontSendNotification);
@@ -160,7 +161,7 @@ void SoundboardView::createControlPanel()
     mNumericHotkeyStateButton->setForegroundImageRatio(0.75f);
     mNumericHotkeyStateButton->setClickingTogglesState(true);
     mNumericHotkeyStateButton->setColour(DrawableButton::backgroundColourId, Colours::transparentBlack);
-    mNumericHotkeyStateButton->setColour(DrawableButton::backgroundOnColourId, Colour::fromFloatRGBA(0.2, 0.2, 0.2, 0.7));
+    mNumericHotkeyStateButton->setColour(DrawableButton::backgroundOnColourId, StudioAppearance::colour(Colour::fromFloatRGBA(0.2, 0.2, 0.2, 0.7)));
     mNumericHotkeyStateButton->setTitle(TRANS("Toggle numeric hotkeys"));
     mNumericHotkeyStateButton->setTooltip(TRANS("Toggles whether sound samples can be played using default numeric hotkeys."));
     mNumericHotkeyStateButton->setToggleState(!processor->isDefaultNumericHotkeyAllowed(), NotificationType::dontSendNotification);
@@ -191,8 +192,8 @@ void SoundboardView::createControlPanel()
     };
     mVolumeSlider->setColour(Slider::textBoxBackgroundColourId, Colours::transparentBlack);
     mVolumeSlider->setColour(Slider::textBoxOutlineColourId, Colours::transparentBlack);
-    mVolumeSlider->setColour(Slider::textBoxTextColourId, Colour(0x90eeeeee));
-    mVolumeSlider->setColour(TooltipWindow::textColourId, Colour(0xf0eeeeee));
+    mVolumeSlider->setColour(Slider::textBoxTextColourId, StudioAppearance::colour(Colour(0x90eeeeee)));
+    mVolumeSlider->setColour(TooltipWindow::textColourId, StudioAppearance::colour(Colour(0xf0eeeeee)));
     mVolumeSlider->setTextBoxStyle(Slider::TextBoxAbove, true, 100, 12);
     mVolumeSlider->setRange(0.0, 2.0, 0.0);
     mVolumeSlider->setSkewFactor(0.5);
@@ -215,7 +216,7 @@ void SoundboardView::createControlPanel()
     std::unique_ptr<Drawable> filesendimg(Drawable::createFromImageData(BinaryData::send_group_small_svg, BinaryData::send_group_small_svgSize));
     mSendAudioButton->setImages(filesendimg.get(), nullptr, nullptr, nullptr, nullptr);
     mSendAudioButton->setClickingTogglesState(true);
-    mSendAudioButton->setColour(DrawableButton::backgroundOnColourId, Colour::fromFloatRGBA(0.2, 0.5, 0.7, 0.65));
+    mSendAudioButton->setColour(DrawableButton::backgroundOnColourId, StudioAppearance::colour(Colour::fromFloatRGBA(0.2, 0.5, 0.7, 0.65)));
     mSendAudioButton->setColour(TextButton::buttonColourId, Colours::transparentBlack);
     auto sendallstr = TRANS("Send Soundboard Playback to All");
     mSendAudioButton->setTooltip(sendallstr);
@@ -904,7 +905,7 @@ void SoundboardView::applyOptionsToAll(SoundSample & fromsample)
 
 void SoundboardView::paint(Graphics& g)
 {
-    g.fillAll(Colour(0xff272727));
+    g.fillAll(StudioAppearance::colour(Colour(0xff272727)));
 }
 
 void SoundboardView::componentVisibilityChanged (Component& component)

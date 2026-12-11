@@ -2,6 +2,7 @@
 // Copyright (C) 2020 Jesse Chappell
 
 
+#include "StudioAppearance.h"
 #include "SonoLookAndFeel.h"
 #include "SonoDrawableButton.h"
 //#include "ConfigurationRowView.h"
@@ -54,91 +55,91 @@ SonoLookAndFeel::SonoLookAndFeel(bool useUniversalFont) : mUseUniversalFont(useU
 
     setColourScheme(getDarkColourScheme());
 
-    getCurrentColourScheme().setUIColour(ColourScheme::UIColour::windowBackground, Colour::fromFloatRGBA(0.0, 0.0, 0.0, 1.0));
-    getCurrentColourScheme().setUIColour(ColourScheme::UIColour::widgetBackground, Colour::fromFloatRGBA(0.1, 0.1, 0.1, 1.0));
-    getCurrentColourScheme().setUIColour(ColourScheme::UIColour::outline, Colour::fromFloatRGBA(0.3, 0.3, 0.3, 0.5));
+    getCurrentColourScheme().setUIColour(ColourScheme::UIColour::windowBackground, StudioAppearance::colour(Colour::fromFloatRGBA(0.0, 0.0, 0.0, 1.0)));
+    getCurrentColourScheme().setUIColour(ColourScheme::UIColour::widgetBackground, StudioAppearance::colour(Colour::fromFloatRGBA(0.1, 0.1, 0.1, 1.0)));
+    getCurrentColourScheme().setUIColour(ColourScheme::UIColour::outline, StudioAppearance::colour(Colour::fromFloatRGBA(0.3, 0.3, 0.3, 0.5)));
 
-    setColour (Label::textColourId, Colour (0xffcccccc));
-    setColour (Label::textWhenEditingColourId, Colour (0xffe9e9e9));
+    setColour (Label::textColourId, StudioAppearance::colour(Colour (0xffcccccc)));
+    setColour (Label::textWhenEditingColourId, StudioAppearance::colour(Colour (0xffe9e9e9)));
     
-    setColour(ResizableWindow::backgroundColourId, Colour(0xff111111));
+    setColour(ResizableWindow::backgroundColourId, StudioAppearance::colour(Colour(0xff111111)));
     
     //setColour (TextButton::buttonColourId, Colour (0xff363636));
-    setColour (TextButton::buttonColourId, Colour::fromFloatRGBA(0.15, 0.15, 0.15, 0.7)); // old one
+    setColour (TextButton::buttonColourId, StudioAppearance::colour(Colour::fromFloatRGBA(0.15, 0.15, 0.15, 0.7))); // old one
     //setColour (TextButton::buttonColourId, Colour::fromFloatRGBA(0.15, 0.15, 0.15, 0.0));
     //setColour (TextButton::buttonOnColourId, Colour (0xff3d70c8));
-    setColour (TextButton::buttonOnColourId, Colour::fromFloatRGBA(0.5, 0.4, 0.6, 0.8));
-    setColour (TextButton::textColourOnId, Colour (0xddcccccc));
-    setColour (TextButton::textColourOffId, Colour (0xdde9e9e9));
+    setColour (TextButton::buttonOnColourId, StudioAppearance::colour(Colour::fromFloatRGBA(0.5, 0.4, 0.6, 0.8)));
+    setColour (TextButton::textColourOnId, StudioAppearance::colour(Colour (0xddcccccc)));
+    setColour (TextButton::textColourOffId, StudioAppearance::colour(Colour (0xdde9e9e9)));
 
-    setColour (ToggleButton::textColourId, Colour (0xddcccccc));
+    setColour (ToggleButton::textColourId, StudioAppearance::colour(Colour (0xddcccccc)));
 
     
-    setColour (SonoTextButton::outlineColourId, Colour::fromFloatRGBA(0.3, 0.3, 0.3, 0.5));
+    setColour (SonoTextButton::outlineColourId, StudioAppearance::colour(Colour::fromFloatRGBA(0.3, 0.3, 0.3, 0.5)));
 
-    setColour (ScrollBar::ColourIds::thumbColourId, Colour::fromFloatRGBA(0.4, 0.4, 0.4, 0.6));
+    setColour (ScrollBar::ColourIds::thumbColourId, StudioAppearance::colour(Colour::fromFloatRGBA(0.4, 0.4, 0.4, 0.6)));
     
     //setColour (ComboBox::backgroundColourId, Colour (0xff161616));
-    setColour (ComboBox::backgroundColourId, Colour::fromFloatRGBA(0.15, 0.15, 0.15, 0.7));
-    setColour (ComboBox::textColourId, Colour (0xffe9e9e9));
-    setColour (ComboBox::outlineColourId, Colour::fromFloatRGBA(0.3, 0.3, 0.3, 0.5));
+    setColour (ComboBox::backgroundColourId, StudioAppearance::colour(Colour::fromFloatRGBA(0.15, 0.15, 0.15, 0.7)));
+    setColour (ComboBox::textColourId, StudioAppearance::colour(Colour (0xffe9e9e9)));
+    setColour (ComboBox::outlineColourId, StudioAppearance::colour(Colour::fromFloatRGBA(0.3, 0.3, 0.3, 0.5)));
 
-    setColour (TextEditor::backgroundColourId, Colour (0xff050505));
-    setColour (TextEditor::textColourId, Colour (0xffe9e9e9));
-    setColour (TextEditor::highlightColourId, Colour (0xff5959f9));
-    setColour (TextEditor::outlineColourId, Colour::fromFloatRGBA(0.3, 0.3, 0.3, 0.5));
-    setColour (TextEditor::focusedOutlineColourId, Colour::fromFloatRGBA(0.5, 0.5, 0.5, 0.7));
+    setColour (TextEditor::backgroundColourId, StudioAppearance::colour(Colour (0xff050505)));
+    setColour (TextEditor::textColourId, StudioAppearance::colour(Colour (0xffe9e9e9)));
+    setColour (TextEditor::highlightColourId, StudioAppearance::colour(Colour (0xff5959f9)));
+    setColour (TextEditor::outlineColourId, StudioAppearance::colour(Colour::fromFloatRGBA(0.3, 0.3, 0.3, 0.5)));
+    setColour (TextEditor::focusedOutlineColourId, StudioAppearance::colour(Colour::fromFloatRGBA(0.5, 0.5, 0.5, 0.7)));
 
-    setColour (Slider::backgroundColourId, Colour::fromFloatRGBA(0.2, 0.2, 0.2, 1.0));
-    setColour (Slider::rotarySliderOutlineColourId, Colour::fromFloatRGBA(0.2, 0.2, 0.2, 1.0));
-    setColour (Slider::textBoxTextColourId, Colour(0xddcccccc));
-    setColour (Slider::textBoxBackgroundColourId, Colour::fromFloatRGBA(0.05, 0.05, 0.05, 1.0));
-    setColour (Slider::textBoxHighlightColourId, Colour (0xaa555555));
-    setColour (Slider::textBoxOutlineColourId, Colour::fromFloatRGBA(0.3, 0.3, 0.3, 0.5));
+    setColour (Slider::backgroundColourId, StudioAppearance::colour(Colour::fromFloatRGBA(0.2, 0.2, 0.2, 1.0)));
+    setColour (Slider::rotarySliderOutlineColourId, StudioAppearance::colour(Colour::fromFloatRGBA(0.2, 0.2, 0.2, 1.0)));
+    setColour (Slider::textBoxTextColourId, StudioAppearance::colour(Colour(0xddcccccc)));
+    setColour (Slider::textBoxBackgroundColourId, StudioAppearance::colour(Colour::fromFloatRGBA(0.05, 0.05, 0.05, 1.0)));
+    setColour (Slider::textBoxHighlightColourId, StudioAppearance::colour(Colour (0xaa555555)));
+    setColour (Slider::textBoxOutlineColourId, StudioAppearance::colour(Colour::fromFloatRGBA(0.3, 0.3, 0.3, 0.5)));
     
-    setColour (Slider::trackColourId, Colour::fromFloatRGBA(0.1, 0.4, 0.6, 0.8));
-    setColour (Slider::thumbColourId, Colour::fromFloatRGBA(0.5, 0.4, 0.6, 0.9));
+    setColour (Slider::trackColourId, StudioAppearance::colour(Colour::fromFloatRGBA(0.1, 0.4, 0.6, 0.8)));
+    setColour (Slider::thumbColourId, StudioAppearance::colour(Colour::fromFloatRGBA(0.5, 0.4, 0.6, 0.9)));
     //setColour (Slider::thumbColourId, Colour::fromFloatRGBA(0.2, 0.5, 0.7, 1.0));
-    setColour (Slider::rotarySliderFillColourId, Colour::fromFloatRGBA(0.5, 0.4, 0.6, 0.9));
+    setColour (Slider::rotarySliderFillColourId, StudioAppearance::colour(Colour::fromFloatRGBA(0.5, 0.4, 0.6, 0.9)));
     
-    setColour (TabbedButtonBar::tabOutlineColourId, Colour::fromFloatRGBA(0.3, 0.3, 0.3, 0.5));
+    setColour (TabbedButtonBar::tabOutlineColourId, StudioAppearance::colour(Colour::fromFloatRGBA(0.3, 0.3, 0.3, 0.5)));
 
 
     
-    setColour (ListBox::backgroundColourId, Colour::fromFloatRGBA(0.15, 0.15, 0.15, 0.7));
-    setColour (ListBox::outlineColourId, Colour::fromFloatRGBA(0.3, 0.3, 0.3, 0.5));
+    setColour (ListBox::backgroundColourId, StudioAppearance::colour(Colour::fromFloatRGBA(0.15, 0.15, 0.15, 0.7)));
+    setColour (ListBox::outlineColourId, StudioAppearance::colour(Colour::fromFloatRGBA(0.3, 0.3, 0.3, 0.5)));
 
-    setColour (BubbleComponent::backgroundColourId, Colour::fromFloatRGBA(0.25, 0.25, 0.25, 1.0));
-    setColour (BubbleComponent::outlineColourId, Colour::fromFloatRGBA(0.4, 0.4, 0.4, 0.5));
+    setColour (BubbleComponent::backgroundColourId, StudioAppearance::colour(Colour::fromFloatRGBA(0.25, 0.25, 0.25, 1.0)));
+    setColour (BubbleComponent::outlineColourId, StudioAppearance::colour(Colour::fromFloatRGBA(0.4, 0.4, 0.4, 0.5)));
     //setColour (TooltipWindow::textColourId, Colour(0xeecccccc));
-    setColour (TooltipWindow::textColourId, Colour(0xee222222));
-    setColour (TooltipWindow::backgroundColourId, Colour(0xeeffff99));
+    setColour (TooltipWindow::textColourId, StudioAppearance::colour(Colour(0xee222222)));
+    setColour (TooltipWindow::backgroundColourId, StudioAppearance::colour(Colour(0xeeffff99)));
 
-    setColour (PopupMenu::backgroundColourId, Colour::fromFloatRGBA(0.2, 0.2, 0.2, 1.0));
-    setColour (PopupMenu::highlightedBackgroundColourId, Colour::fromFloatRGBA(0.35, 0.35, 0.4, 1.0));
+    setColour (PopupMenu::backgroundColourId, StudioAppearance::colour(Colour::fromFloatRGBA(0.2, 0.2, 0.2, 1.0)));
+    setColour (PopupMenu::highlightedBackgroundColourId, StudioAppearance::colour(Colour::fromFloatRGBA(0.35, 0.35, 0.4, 1.0)));
 
-    setColour (SidePanel::backgroundColour, Colour::fromFloatRGBA(0.17, 0.17, 0.17, 1.0));
+    setColour (SidePanel::backgroundColour, StudioAppearance::colour(Colour::fromFloatRGBA(0.17, 0.17, 0.17, 1.0)));
 
 
     
     //setColour (SonoDrawableButton::overOverlayColourId, Colour::fromFloatRGBA(0.8, 0.8, 0.8, 0.08));
     //setColour (SonoDrawableButton::downOverlayColourId, Colour::fromFloatRGBA(0.8, 0.8, 0.8, 0.3));
-    setColour (SonoDrawableButton::overOverlayColourId, Colour::fromFloatRGBA(0.8, 0.8, 0.8, 0.08));
-    setColour (SonoDrawableButton::downOverlayColourId, Colour::fromFloatRGBA(0.8, 0.8, 0.8, 0.3));
+    setColour (SonoDrawableButton::overOverlayColourId, StudioAppearance::colour(Colour::fromFloatRGBA(0.8, 0.8, 0.8, 0.08)));
+    setColour (SonoDrawableButton::downOverlayColourId, StudioAppearance::colour(Colour::fromFloatRGBA(0.8, 0.8, 0.8, 0.3)));
     
-    setColour (DrawableButton::textColourId, Colour (0xffb9b9b9));
-    setColour (DrawableButton::textColourOnId, Colour (0xffe9e9e9));
+    setColour (DrawableButton::textColourId, StudioAppearance::colour(Colour (0xffb9b9b9)));
+    setColour (DrawableButton::textColourOnId, StudioAppearance::colour(Colour (0xffe9e9e9)));
 
     //setColour (DrawableButton::backgroundColourId, Colour (0xffb9b9b9));
-    setColour (DrawableButton::backgroundOnColourId, Colour::fromFloatRGBA(0.5, 0.4, 0.6, 0.8));
+    setColour (DrawableButton::backgroundOnColourId, StudioAppearance::colour(Colour::fromFloatRGBA(0.5, 0.4, 0.6, 0.8)));
 
     //setColour (ConfigurationRowView::backgroundColourId, Colour::fromFloatRGBA(0.05, 0.05, 0.05, 1.0));
     //setColour (ConfigurationRowView::selectedBackgroundColourId, Colour::fromFloatRGBA(0.15, 0.15, 0.15, 1.0));
 
-    setColour(ToggleButton::tickColourId, Colour::fromFloatRGBA(0.4, 0.8, 1.0, 1.0));
+    setColour(ToggleButton::tickColourId, StudioAppearance::colour(Colour::fromFloatRGBA(0.4, 0.8, 1.0, 1.0)));
     
-    setColour (DirectoryContentsDisplayComponent::highlightColourId, Colour::fromFloatRGBA(0.1, 0.4, 0.6, 0.9));
-    setColour (DirectoryContentsDisplayComponent::textColourId, Colour (0xffe9e9e9));
+    setColour (DirectoryContentsDisplayComponent::highlightColourId, StudioAppearance::colour(Colour::fromFloatRGBA(0.1, 0.4, 0.6, 0.9)));
+    setColour (DirectoryContentsDisplayComponent::textColourId, StudioAppearance::colour(Colour (0xffe9e9e9)));
     // setColour (Label::textColourId, Colour (0xffe9e9e9));
 
     //myFont = Typeface::createSystemTypefaceFor (BinaryData::DejaVuSans_ttf, BinaryData::DejaVuSans_ttfSize);
@@ -403,7 +404,7 @@ void SonoLookAndFeel::drawTabButton (TabBarButton& button, Graphics& g, bool isM
     const TabbedButtonBar::Orientation o = button.getTabbedButtonBar().getOrientation();
     
     const Colour bkg (button.getTabBackgroundColour());
-    const Colour selcol = Colour::fromFloatRGBA(0.0f, 0.2f, 0.4f, 1.0f);
+    const Colour selcol = StudioAppearance::colour(Colour::fromFloatRGBA(0.0f, 0.2f, 0.4f, 1.0f));
 
     // DBG("Sono draw tab button");
     
@@ -1472,11 +1473,11 @@ void SonoBigTextLookAndFeel::drawToggleButton (Graphics& g, ToggleButton& button
 SonoPanSliderLookAndFeel::SonoPanSliderLookAndFeel(float maxTextSize)
 : maxSize(maxTextSize)
 {
-    setColour (TooltipWindow::textColourId, Colour(0xeecccccc));
+    setColour (TooltipWindow::textColourId, StudioAppearance::colour(Colour(0xeecccccc)));
    // setColour (TooltipWindow::backgroundColourId, Colour(0xeeffff99));
     //setColour (Slider::textBoxBackgroundColourId, Colour::fromFloatRGBA(0.05, 0.05, 0.05, 1.0));
     setColour (Slider::textBoxBackgroundColourId, Colours::transparentBlack);
-    setColour (Slider::textBoxHighlightColourId, Colour (0xaa555555));
+    setColour (Slider::textBoxHighlightColourId, StudioAppearance::colour(Colour (0xaa555555)));
     setColour (Slider::textBoxOutlineColourId, Colours::transparentBlack);
 
 }
