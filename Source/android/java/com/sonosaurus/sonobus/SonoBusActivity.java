@@ -24,6 +24,11 @@ import android.os.Environment;
 import android.os.Build;
 import android.view.*;
 import android.graphics.*;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.ColorDrawable;
+import android.widget.*;
+import android.content.res.ColorStateList;
+import android.app.Dialog;
 import java.util.*;
 import java.io.*;
 
@@ -122,7 +127,7 @@ public class SonoBusActivity   extends Activity
         String audioPermission = Build.VERSION.SDK_INT >= 33
                 ? android.Manifest.permission.READ_MEDIA_AUDIO : android.Manifest.permission.READ_EXTERNAL_STORAGE;
         boolean audio = checkSelfPermission(audioPermission) == PackageManager.PERMISSION_GRANTED;
-        new android.app.AlertDialog.Builder(this)
+        new android.app.AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
                 .setTitle("Studio permissions")
                 .setMessage("Microphone: " + (mic ? "Allowed" : "Not allowed")
                         + "\nNotifications: " + (notifications ? "Allowed" : "Not allowed")
@@ -152,41 +157,158 @@ public class SonoBusActivity   extends Activity
             activity.studioNotificationAction(action, value);
     }
 
+    private int studioDp(float n) {
+        return Math.round(n * getResources().getDisplayMetrics().density);
+    }
+
+    private GradientDrawable studioSurface(int fill, int border, int radius) {
+        GradientDrawable d = new GradientDrawable();
+        d.setColor(fill);
+        d.setCornerRadius(studioDp(radius));
+        if (border != 0) d.setStroke(studioDp(1), border);
+        return d;
+    }
+
+    private TextView studioText(String text, float size, int color) {
+        TextView v = new TextView(this);
+        v.setText(text);
+        v.setTextSize(size);
+        v.setTextColor(color);
+        v.setIncludeFontPadding(false);
+        return v;
+    }
+
+    private TextView studioSettingsButton(String title, Runnable action) {
+        TextView button = studioText(title, 14, 0xffdddddd);
+        button.setGravity(Gravity.CENTER);
+        button.setPadding(studioDp(10), studioDp(10), studioDp(10), studioDp(10));
+        button.setMinHeight(studioDp(44));
+        button.setBackground(studioSurface(0xff252525, 0xff424242, 5));
+        button.setClickable(true);
+        button.setFocusable(true);
+        button.setOnClickListener(v -> action.run());
+        return button;
+    }
+
+    private void openStudioPromotionSettings() {
+        try {
+            Intent i = new Intent("android.settings.APP_NOTIFICATION_PROMOTION_SETTINGS");
+            i.putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, getPackageName());
+            startActivity(i);
+        } catch (Exception e) {
+            Intent i = new Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS);
+            i.putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, getPackageName());
+            startActivity(i);
+        }
+    }
+
     public final void showStudioAndroidSettings() {
         runOnUiThread(() -> {
-            if (isFinishing()) return;
-            String status = SonoBusService.promotionPermission(this);
-            SonoBusService svc = sbService;
-            String posted = svc == null ? "No active service" : svc.promotionStatus();
-            String[] modes = {"Native call / Live Alerts (experimental)", "Compact icon controls",
-                    "Standard Live Alerts (experimental)", "Standard notification (compatibility)"};
-            new android.app.AlertDialog.Builder(this)
-                    .setTitle("Studio notifications")
-                    .setSingleChoiceItems(modes, SonoBusService.notificationMode(this), (dialog, which) -> {
-                        getSharedPreferences(SonoBusService.PREFS, MODE_PRIVATE).edit()
-                                .putInt(SonoBusService.NOTIFICATION_MODE, which).apply();
-                        if (sbService != null) sbService.refreshStudioNotification();
-                        dialog.dismiss();
-                    })
-                    .setNeutralButton("Live Alerts settings", (dialog, which) -> {
-                        try {
-                            Intent i = new Intent("android.settings.APP_NOTIFICATION_PROMOTION_SETTINGS");
-                            i.putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, getPackageName());
-                            startActivity(i);
-                        } catch (Exception e) {
-                            Intent i = new Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS);
-                            i.putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, getPackageName());
-                            startActivity(i);
-                        }
-                    })
-                    .setPositiveButton("Status", (dialog, which) -> new android.app.AlertDialog.Builder(this)
-                            .setTitle("Live Alerts status")
-                            .setMessage("Permission: " + status + "\nNotification: " + posted
-                                    + "\n\nColorOS may apply additional rules. Compact icon controls cannot be promoted.")
-                            .setPositiveButton("OK", null).show())
-                    .setNegativeButton("Permissions", (dialog, which) ->
-                            studioPermissionHandler.postDelayed(this::showStudioPermissionStatus, 350))
-                    .show();
+            if (isFinishing() || isDestroyed()) return;
+            Dialog dialog = new Dialog(this);
+            dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
+            LinearLayout panel = new LinearLayout(this);
+            panel.setOrientation(LinearLayout.VERTICAL);
+            panel.setPadding(studioDp(14), studioDp(14), studioDp(14), studioDp(14));
+            panel.setBackground(studioSurface(0xff191919, 0xff414141, 8));
+            TextView heading = studioText("Studio notifications", 19, 0xff4ca9e1);
+            panel.addView(heading);
+            TextView sub = studioText("Choose how ongoing voice sessions appear.", 13, 0xffaaaaaa);
+            LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(-1, -2);
+            sp.topMargin = studioDp(7); sp.bottomMargin = studioDp(12);
+            panel.addView(sub, sp);
+
+            String[] titles = {"Native call / Live Alerts", "Compact icon controls",
+                    "Standard Live Alerts", "Standard notification"};
+            String[] descriptions = {"System call capsule and call controls",
+                    "Circular icon-only buttons; no Live Alerts",
+                    "Standard layout with promotion request",
+                    "Compatibility fallback"};
+            int selected = SonoBusService.notificationMode(this);
+            for (int index = 0; index < titles.length; index++) {
+                final int mode = index;
+                boolean active = selected == index;
+                LinearLayout row = new LinearLayout(this);
+                row.setGravity(Gravity.CENTER_VERTICAL);
+                row.setOrientation(LinearLayout.HORIZONTAL);
+                row.setPadding(studioDp(10), studioDp(10), studioDp(10), studioDp(10));
+                row.setBackground(studioSurface(active ? 0xff233340 : 0xff222222,
+                        active ? 0xff4ca9e1 : 0xff383838, 5));
+                LinearLayout labels = new LinearLayout(this);
+                labels.setOrientation(LinearLayout.VERTICAL);
+                labels.addView(studioText(titles[index], 15, 0xffe1e1e1));
+                TextView description = studioText(descriptions[index], 12, 0xffb0b0b0);
+                LinearLayout.LayoutParams dp = new LinearLayout.LayoutParams(-1, -2);
+                dp.topMargin = studioDp(4);
+                labels.addView(description, dp);
+                row.addView(labels, new LinearLayout.LayoutParams(0, -2, 1));
+                RadioButton indicator = new RadioButton(this);
+                indicator.setButtonTintList(ColorStateList.valueOf(active ? 0xff4ca9e1 : 0xff8b8b8b));
+                indicator.setChecked(active);
+                indicator.setClickable(false);
+                indicator.setFocusable(false);
+                indicator.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+                row.addView(indicator, new LinearLayout.LayoutParams(-2, -2));
+                row.setContentDescription(titles[index] + (active ? ", selected" : ""));
+                row.setFocusable(true);
+                row.setOnClickListener(v -> {
+                    getSharedPreferences(SonoBusService.PREFS, MODE_PRIVATE).edit()
+                            .putInt(SonoBusService.NOTIFICATION_MODE, mode).apply();
+                    if (sbService != null) sbService.refreshStudioNotification();
+                    dialog.dismiss();
+                });
+                LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(-1, -2);
+                rp.bottomMargin = studioDp(6);
+                panel.addView(row, rp);
+            }
+
+            LinearLayout tools = new LinearLayout(this);
+            tools.setOrientation(LinearLayout.HORIZONTAL);
+            TextView status = studioSettingsButton("Status", () -> {
+                dialog.dismiss();
+                String permission = SonoBusService.promotionPermission(this);
+                String posted = sbService == null ? "No active service" : sbService.promotionStatus();
+                new android.app.AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+                        .setTitle("Live Alerts status")
+                        .setMessage("Permission: " + permission + "\nNotification: " + posted
+                                + "\n\nCompact icon controls cannot be promoted.")
+                        .setPositiveButton("OK", null).show();
+            });
+            TextView permissions = studioSettingsButton("Permissions", () -> {
+                dialog.dismiss();
+                studioPermissionHandler.postDelayed(this::showStudioPermissionStatus, 250);
+            });
+            LinearLayout.LayoutParams left = new LinearLayout.LayoutParams(0, -2, 1);
+            left.rightMargin = studioDp(6);
+            tools.addView(status, left);
+            tools.addView(permissions, new LinearLayout.LayoutParams(0, -2, 1));
+            panel.addView(tools);
+            TextView liveSettings = studioSettingsButton("System Live Alerts settings", () -> {
+                dialog.dismiss(); openStudioPromotionSettings();
+            });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+            lp.topMargin = studioDp(6);
+            panel.addView(liveSettings, lp);
+            TextView close = studioSettingsButton("Close", dialog::dismiss);
+            LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(-1, -2);
+            cp.topMargin = studioDp(6);
+            panel.addView(close, cp);
+            ScrollView scroll = new ScrollView(this);
+            scroll.setFillViewport(false);
+            scroll.addView(panel);
+            dialog.setContentView(scroll);
+            dialog.show();
+            if (dialog.getWindow() != null) {
+                Window window = dialog.getWindow();
+                window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+                window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+                window.setDimAmount(0.55f);
+                int width = Math.min(getResources().getDisplayMetrics().widthPixels - studioDp(24), studioDp(440));
+                int height = Math.min(studioDp(530), getResources().getDisplayMetrics().heightPixels - studioDp(80));
+                panel.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+                              View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+                window.setLayout(width, Math.min(height, panel.getMeasuredHeight()));
+            }
         });
     }
 

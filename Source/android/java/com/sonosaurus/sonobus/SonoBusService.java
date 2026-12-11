@@ -38,6 +38,7 @@ public class SonoBusService extends Service {
     private final static String FOREGROUND_CHANNEL_ID = "foreground_audio_sonobus";
     private NotificationManager mNotificationManager;
     private boolean studioForeground = false;
+    private int studioForegroundTypes = 0;
     private String studioGroup = "";
     private int studioPeers = 0;
     private boolean studioMuted = false, studioDeafened = false;
@@ -151,8 +152,11 @@ public class SonoBusService extends Service {
             channel.enableVibration(false);
             mNotificationManager.createNotificationChannel(channel);
         }
+        // Custom RemoteViews are not a native call template. Keep them in the
+        // foreground service's existing channel and avoid OEM call rewriting.
+        String channelId = mode == 1 ? FOREGROUND_CHANNEL_ID : CALL_CHANNEL;
         Notification.Builder b = Build.VERSION.SDK_INT >= 26
-                ? new Notification.Builder(this, CALL_CHANNEL) : new Notification.Builder(this);
+                ? new Notification.Builder(this, channelId) : new Notification.Builder(this);
         b.setContentTitle(studioGroup)
                 .setContentText(groupSummary())
                 .setContentIntent(studioOpenApp())
@@ -160,7 +164,7 @@ public class SonoBusService extends Service {
                 .setOngoing(true).setOnlyAlertOnce(true).setAutoCancel(false)
                 .setVisibility(Notification.VISIBILITY_PRIVATE)
                 .setWhen(studioSessionStart).setShowWhen(true).setUsesChronometer(true)
-                .setCategory(Notification.CATEGORY_CALL);
+                .setCategory(mode == 1 ? Notification.CATEGORY_SERVICE : Notification.CATEGORY_CALL);
         if (Build.VERSION.SDK_INT >= 26) b.setColorized(false);
         if (mode == 1) {
             RemoteViews expanded = makeCallControls(R.layout.studio_call_controls);
@@ -168,10 +172,11 @@ public class SonoBusService extends Service {
             b.setStyle(new Notification.DecoratedCustomViewStyle());
             b.setCustomContentView(compact);
             b.setCustomBigContentView(expanded);
+            b.setCustomHeadsUpContentView(expanded);
 
         } else {
             b.addAction(new Notification.Action.Builder(micIcon(), studioMuted ? "Unmute" : "Mute", studioAction(1)).build());
-            b.addAction(new Notification.Action.Builder(hearIcon(), studioDeafened ? "Hear others" : "Deafen", studioAction(2)).build());
+            b.addAction(new Notification.Action.Builder(hearIcon(), studioDeafened ? "Hear" : "Deafen", studioAction(2)).build());
             if (Build.VERSION.SDK_INT >= 31 && mode == 0) {
                 Person person = new Person.Builder().setName(studioGroup)
                         .setIcon(Icon.createWithResource(this, R.drawable.icon)).build();
@@ -374,6 +379,7 @@ public class SonoBusService extends Service {
         }
         else {
             studioForeground = false;
+            studioForegroundTypes = 0;
             refreshTiles();
             releaseMediaSession();
             stopForeground(true);
@@ -462,31 +468,37 @@ public class SonoBusService extends Service {
         if (Build.VERSION.SDK_INT >= 36 && !studioGroup.isEmpty()) {
             // Stable public API extras key (Android 16 QPR / 17). Using the
             // documented key keeps the existing compileSdk 33 build intact.
-            result.extras.putBoolean("android.requestPromotedOngoing", true);
+            // Compatibility mode must not request promotion, otherwise some
+            // firmwares can retain a stale promoted card after switching modes.
+            if (notificationMode(this) != 3 && notificationMode(this) != 1)
+                result.extras.putBoolean("android.requestPromotedOngoing", true);
         }
         return result;
     }
 
     public void doStartForeground() {
-        // Always establish the foreground service with the known-good template.
-        // Optional call styles are posted only after the service is active.
-        Notification notification = buildStandardNotification();
-        // Keep the existing lifecycle; request recording only after user permission.
-        if (android.os.Build.VERSION.SDK_INT >= 30) {
-            int types = android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK;
-            if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
-                types |= android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE;
-            }
-            startForeground(STUDIO_NOTIFICATION_ID, notification, types);
-        } else {
-            startForeground(STUDIO_NOTIFICATION_ID, notification);
+        int types = android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK;
+        if (Build.VERSION.SDK_INT >= 30 &&
+                checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED)
+            types |= android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE;
+
+        // Resumes and repeated activation requests must not briefly overwrite
+        // the chosen style with the compatibility notification.
+        if (studioForeground && studioForegroundTypes == types) {
+            refreshStudioNotification();
+            return;
         }
+        Notification notification = buildStandardNotification();
+        if (Build.VERSION.SDK_INT >= 30)
+            startForeground(STUDIO_NOTIFICATION_ID, notification, types);
+        else
+            startForeground(STUDIO_NOTIFICATION_ID, notification);
         studioForeground = true;
+        studioForegroundTypes = types;
         refreshTiles();
         if (!studioGroup.isEmpty()) refreshStudioNotification();
-        
     }
-    
+
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
 
