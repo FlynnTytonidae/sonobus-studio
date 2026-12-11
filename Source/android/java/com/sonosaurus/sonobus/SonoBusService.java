@@ -65,16 +65,31 @@ public class SonoBusService extends Service {
     }
 
     private void refreshTiles() {
-        TileService.requestListeningState(this, new ComponentName(this, StudioMuteTile.class));
-        TileService.requestListeningState(this, new ComponentName(this, StudioDeafenTile.class));
+        try {
+            TileService.requestListeningState(this, new ComponentName(this, StudioMuteTile.class));
+            TileService.requestListeningState(this, new ComponentName(this, StudioDeafenTile.class));
+        } catch (RuntimeException e) {
+            Log.w(TAG, "Quick Settings refresh failed; continuing audio session", e);
+        }
     }
 
     static int notificationMode(android.content.Context context) {
-        return context.getSharedPreferences(PREFS, MODE_PRIVATE).getInt(NOTIFICATION_MODE, 0);
+        // A firmware-specific notification must never be the default on a fresh install.
+        return context.getSharedPreferences(PREFS, MODE_PRIVATE).getInt(NOTIFICATION_MODE, 3);
     }
 
     void refreshStudioNotification() {
-        if (studioForeground) mNotificationManager.notify(STUDIO_NOTIFICATION_ID, buildStudioNotification());
+        if (!studioForeground) return;
+        try {
+            mNotificationManager.notify(STUDIO_NOTIFICATION_ID, buildStudioNotification());
+        } catch (RuntimeException e) {
+            Log.w(TAG, "Experimental notification rejected; using standard service notification", e);
+            try {
+                mNotificationManager.notify(STUDIO_NOTIFICATION_ID, buildStandardNotification());
+            } catch (RuntimeException fallbackError) {
+                Log.w(TAG, "Standard notification refresh failed", fallbackError);
+            }
+        }
     }
 
     static String promotionPermission(android.content.Context context) {
@@ -92,6 +107,7 @@ public class SonoBusService extends Service {
     String promotionStatus() {
         if (!hasActiveGroup()) return "Connect to a group to check";
         if (notificationMode(this) == 1) return "Custom icon mode is not eligible";
+        if (notificationMode(this) == 3) return "Standard compatibility mode";
         if (Build.VERSION.SDK_INT < 36) return "Unavailable";
         try {
             Notification n = buildStudioNotification();
@@ -322,8 +338,11 @@ public class SonoBusService extends Service {
         studioDeafened = deafened;
         if (changed) refreshTiles();
         if (changed && studioForeground) {
-            mNotificationManager.notify(STUDIO_NOTIFICATION_ID, buildStudioNotification());
-            if (mediaPublished) publishMedia(true);
+            refreshStudioNotification();
+            if (mediaPublished) {
+                try { publishMedia(true); }
+                catch (RuntimeException e) { Log.w(TAG, "Media refresh failed", e); }
+            }
         }
     }
     
@@ -363,7 +382,16 @@ public class SonoBusService extends Service {
     
     private Notification buildStudioNotification()
     {
-        if (!studioGroup.isEmpty()) return buildCallNotification(notificationMode(this));
+        int mode = notificationMode(this);
+        if (!studioGroup.isEmpty() && mode >= 0 && mode <= 2) {
+            try { return buildCallNotification(mode); }
+            catch (RuntimeException e) { Log.w(TAG, "Call notification build failed; using standard", e); }
+        }
+        return buildStandardNotification();
+    }
+
+    private Notification buildStandardNotification()
+    {
         Bitmap icon = BitmapFactory.decodeResource(getResources(),
                                                    R.drawable.icon);
         
@@ -440,7 +468,9 @@ public class SonoBusService extends Service {
     }
 
     public void doStartForeground() {
-        Notification notification = buildStudioNotification();
+        // Always establish the foreground service with the known-good template.
+        // Optional call styles are posted only after the service is active.
+        Notification notification = buildStandardNotification();
         // Keep the existing lifecycle; request recording only after user permission.
         if (android.os.Build.VERSION.SDK_INT >= 30) {
             int types = android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK;
@@ -453,6 +483,7 @@ public class SonoBusService extends Service {
         }
         studioForeground = true;
         refreshTiles();
+        if (!studioGroup.isEmpty()) refreshStudioNotification();
         
     }
     

@@ -796,6 +796,10 @@ public:
                 (jboolean) (send != nullptr && send->getValue() > 0.5f),
                 (jboolean) (recv != nullptr && recv->getValue() > 0.5f),
                 (jlong) (p->getElapsedConnectedTime() * 1000.0));
+        if (getEnv()->ExceptionCheck()) {
+            getEnv()->ExceptionDescribe();
+            getEnv()->ExceptionClear();
+        }
         auto url = p->getCurrentLoadedTransportURL();
         if (url != studioMediaURL) {
             studioMediaURL = url;
@@ -807,6 +811,10 @@ public:
                 jname.get(), (jboolean) transport.isPlaying(),
                 (jlong) (transport.getCurrentPosition() * 1000.0),
                 (jlong) (transport.getLengthInSeconds() * 1000.0));
+        if (getEnv()->ExceptionCheck()) {
+            getEnv()->ExceptionDescribe();
+            getEnv()->ExceptionClear();
+        }
     }
 
     void handleStudioNotificationAction(int action, int64 value)

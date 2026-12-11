@@ -47,7 +47,53 @@ public class SonoBusActivity   extends Activity
     SonoBusService sbService = null;
     private static WeakReference<SonoBusActivity> studioActivity = new WeakReference<>(null);
     private native void studioNotificationAction(int action, long value);
-    private boolean studioNotificationPermissionAsked = false;
+    private final Handler studioPermissionHandler = new Handler(Looper.getMainLooper());
+    private static final int STUDIO_PERMISSION_REQUEST = 4931;
+    private boolean studioPermissionsInFlight = false;
+    private final Runnable studioPermissionPrompt = () -> requestStudioPermissions(false);
+
+    private void requestStudioPermissions(boolean explicit) {
+        if (isFinishing() || isDestroyed() || !hasWindowFocus() || studioPermissionsInFlight) return;
+        android.content.SharedPreferences prefs = getSharedPreferences("studio_android", MODE_PRIVATE);
+        ArrayList<String> missing = new ArrayList<>();
+        if (Build.VERSION.SDK_INT >= 33) {
+            if (checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+                    && (explicit || !prefs.getBoolean("asked_notifications", false)))
+                missing.add(android.Manifest.permission.POST_NOTIFICATIONS);
+            if (checkSelfPermission(android.Manifest.permission.READ_MEDIA_AUDIO) != PackageManager.PERMISSION_GRANTED
+                    && (explicit || !prefs.getBoolean("asked_audio_library", false)))
+                missing.add(android.Manifest.permission.READ_MEDIA_AUDIO);
+        } else if (checkSelfPermission(android.Manifest.permission.READ_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED
+                && (explicit || !prefs.getBoolean("asked_audio_library", false))) {
+            missing.add(android.Manifest.permission.READ_EXTERNAL_STORAGE);
+        }
+        // JUCE owns the initial microphone request and its audio-device callback.
+        // Don't race it with a second RECORD_AUDIO request.
+        if (missing.isEmpty()) return;
+        android.content.SharedPreferences.Editor edit = prefs.edit();
+        for (String permission : missing) {
+            if (android.Manifest.permission.POST_NOTIFICATIONS.equals(permission))
+                edit.putBoolean("asked_notifications", true);
+            else edit.putBoolean("asked_audio_library", true);
+        }
+        studioPermissionsInFlight = true;
+        try {
+            requestPermissions(missing.toArray(new String[0]), STUDIO_PERMISSION_REQUEST);
+            edit.apply();
+        } catch (RuntimeException e) {
+            studioPermissionsInFlight = false;
+            Log.w(TAG, "Permission request could not be shown", e);
+        }
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] results) {
+        super.onRequestPermissionsResult(requestCode, permissions, results);
+        if (requestCode == STUDIO_PERMISSION_REQUEST) {
+            studioPermissionsInFlight = false;
+            if (sbService != null) sbService.refreshStudioNotification();
+        }
+    }
 
     static void dispatchStudioNotificationAction(int action) {
         dispatchStudioNotificationAction(action, 0);
@@ -65,7 +111,8 @@ public class SonoBusActivity   extends Activity
             String status = SonoBusService.promotionPermission(this);
             SonoBusService svc = sbService;
             String posted = svc == null ? "No active service" : svc.promotionStatus();
-            String[] modes = {"Native call / Live Alerts", "Compact icon controls", "Standard Live Alerts"};
+            String[] modes = {"Native call / Live Alerts (experimental)", "Compact icon controls",
+                    "Standard Live Alerts (experimental)", "Standard notification (compatibility)"};
             new android.app.AlertDialog.Builder(this)
                     .setTitle("Studio notifications")
                     .setSingleChoiceItems(modes, SonoBusService.notificationMode(this), (dialog, which) -> {
@@ -90,33 +137,32 @@ public class SonoBusActivity   extends Activity
                             .setMessage("Permission: " + status + "\nNotification: " + posted
                                     + "\n\nColorOS may apply additional rules. Compact icon controls cannot be promoted.")
                             .setPositiveButton("OK", null).show())
-                    .setNegativeButton("Close", null)
+                    .setNegativeButton("Permissions", (dialog, which) ->
+                            studioPermissionHandler.postDelayed(() -> requestStudioPermissions(true), 350))
                     .show();
         });
     }
 
     public final void updateStudioMedia(String name, boolean playing, long positionMs, long durationMs) {
-        if (sbService != null)
-            sbService.updateStudioMedia(name, playing, positionMs, durationMs);
+        if (sbService != null) {
+            try { sbService.updateStudioMedia(name, playing, positionMs, durationMs); }
+            catch (RuntimeException e) { Log.w(TAG, "Media update failed", e); }
+        }
     }
 
     public final void updateStudioNotification(String group, int peers, boolean muted, boolean deafened, long elapsedMs) {
-        if (sbService != null)
-            sbService.updateStudioState(group, peers, muted, deafened, elapsedMs);
+        if (sbService != null) {
+            try { sbService.updateStudioState(group, peers, muted, deafened, elapsedMs); }
+            catch (RuntimeException e) { Log.w(TAG, "Notification update failed", e); }
+        }
     }
 
     @Override
     public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
-        if (hasFocus && Build.VERSION.SDK_INT >= 33 && !studioNotificationPermissionAsked
-                && checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
-                && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-            studioNotificationPermissionAsked = true;
-            new Handler(Looper.getMainLooper()).post(() -> {
-                if (!isFinishing() && hasWindowFocus())
-                    requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS}, 4931);
-            });
-        }
+        studioPermissionHandler.removeCallbacks(studioPermissionPrompt);
+        if (hasFocus && !studioPermissionsInFlight)
+            studioPermissionHandler.postDelayed(studioPermissionPrompt, 1200);
     }
 
     //==============================================================================
@@ -135,6 +181,12 @@ public class SonoBusActivity   extends Activity
         // call the native C++ class constructor
         constructNativeClass();
         studioActivity = new WeakReference<>(this);
+        // Reset the experimental default once on migration, not on every launch.
+        android.content.SharedPreferences prefs = getSharedPreferences("studio_android", MODE_PRIVATE);
+        if (!prefs.getBoolean("compatibility_migration_12", false)) {
+            prefs.edit().putInt("notification_mode", 3)
+                    .putBoolean("compatibility_migration_12", true).apply();
+        }
         
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
             Window window = getWindow();
@@ -151,6 +203,7 @@ public class SonoBusActivity   extends Activity
         if (BuildConfig.DEBUG) Log.d(TAG, "onDestroy");
 
         // call the native C++ class destructor
+        studioPermissionHandler.removeCallbacks(studioPermissionPrompt);
         if (studioActivity.get() == this) studioActivity.clear();
         destroyNativeClass();
 
