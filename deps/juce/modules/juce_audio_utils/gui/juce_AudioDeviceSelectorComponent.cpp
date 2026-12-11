@@ -73,7 +73,11 @@ static void drawTextLayout (Graphics& g, Component& owner, StringRef text, const
 
     AttributedString attributedString { text };
     attributedString.setColour (textColour);
+   #if JUCE_ANDROID
+    attributedString.setFont ((float) textBounds.getHeight() * 0.54f);
+   #else
     attributedString.setFont ((float) textBounds.getHeight() * 0.6f);
+   #endif
     attributedString.setJustification (Justification::centredLeft);
     attributedString.setWordWrap (AttributedString::WordWrap::none);
 

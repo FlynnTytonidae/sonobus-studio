@@ -275,10 +275,12 @@ void SonobusAudioProcessorEditor::configEditor(TextEditor *editor, bool passwd)
 SonobusAudioProcessorEditor::SonobusAudioProcessorEditor (SonobusAudioProcessor& p)
     : AudioProcessorEditor (&p), processor (p),  sonoLookAndFeel(p.getUseUniversalFont()), sonoSliderLNF(13), smallLNF(14), teensyLNF(11), panSliderLNF(12)
 {
-    if (p.getUseUniversalFont()) {
 #if JUCE_ANDROID
-        SonoLookAndFeel::setFontScale(1.0f);
-#elif JUCE_WINDOWS
+    // Text-only adjustment; retain the platform display scale and component bounds.
+    SonoLookAndFeel::setFontScale(0.90f);
+#else
+    if (p.getUseUniversalFont()) {
+#if JUCE_WINDOWS
         SonoLookAndFeel::setFontScale(1.35f);
 #else
         SonoLookAndFeel::setFontScale(1.25f);
@@ -287,6 +289,7 @@ SonobusAudioProcessorEditor::SonobusAudioProcessorEditor (SonobusAudioProcessor&
     else {
         SonoLookAndFeel::setFontScale(1.0f);
     }
+#endif
 
     LookAndFeel::setDefaultLookAndFeel(&sonoLookAndFeel);
     
