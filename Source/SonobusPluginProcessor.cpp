@@ -7533,6 +7533,10 @@ void SonobusAudioProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer
     for (auto i = 0; i < mInputChannelGroupCount && i < MAX_CHANGROUPS; ++i)
     {
         auto * revbuf = doinreverb ? &inputRevBuffer : nullptr;
+#if JUCE_ANDROID
+        // Defer the input reverb send until after the shared Studio EQ stage.
+        revbuf = nullptr;
+#endif
 
         mInputChannelGroups[i].processBlock(buffer, inputPostBuffer, destch, mInputChannelGroups[i].params.numChannels, silentBuffer, numSamples, inGain,
                                             nullptr, revbuf, 0, revfxchannels, inReverbEnabled);
@@ -7550,10 +7554,23 @@ void SonobusAudioProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer
     }
 
 
-    postinputMeterSource.measureBlock (inputPostBuffer, 0, numSamples);
 #if JUCE_ANDROID
+    // Apply once to microphone channels before the send/monitor split.
+    // Both paths retain their independent pan, gain, mute and monitor delay.
+    // Do not filter the unused file/metronome/soundboard channel slots.
+    studioMicEQ.process(inputPostBuffer,numSamples,destch,getSampleRate());
+    if(doinreverb){
+        int start=0;
+        for(int i=0;i<mInputChannelGroupCount && i<MAX_CHANGROUPS;++i){
+            auto& group=mInputChannelGroups[i];
+            group.processReverbSend(inputPostBuffer,start,group.params.numChannels,
+                inputRevBuffer,0,revfxchannels,numSamples,inReverbEnabled,true,1.0f,&group.inRevProcState);
+            start+=group.params.numChannels;
+        }
+    }
     StudioVisualizer::Tap::instance().push(1,inputPostBuffer,numSamples,getSampleRate(),destch);
 #endif
+    postinputMeterSource.measureBlock (inputPostBuffer, 0, numSamples);
 
 
     // compressor makeup meter level per channel
@@ -7603,8 +7620,7 @@ void SonobusAudioProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer
     }
 
 #if JUCE_ANDROID
-    // Microphone only, before file/metronome/soundboard/phone sources.
-    studioMicEQ.process(sendWorkBuffer,numSamples,sendPanChannels,getSampleRate());
+    // The send buffer is already EQ'd; observe it without filtering twice.
     StudioVisualizer::Tap::instance(6).pushOne(1,sendWorkBuffer,numSamples,getSampleRate(),sendPanChannels);
 #endif
     // MAIN EFFECTS BUS
@@ -7842,22 +7858,19 @@ void SonobusAudioProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer
 
 
 #if JUCE_ANDROID
-    // Capture is a separate post-input-FX send source, never fed into the
-    // local monitor or remote receive mix. No allocations or locks here.
+    // Captured phone audio is a separate source with a shared post-EQ
+    // signal for its send and optional local monitor. No allocations or locks here.
     const bool studioPhoneBlockReady = studioPhoneBuffer.getNumSamples() >= numSamples;
     if (studioPhoneBlockReady) {
         auto& phone = StudioPhoneAudio::instance();
         phone.render(studioPhoneBuffer, numSamples, getSampleRate());
         studioPhoneMeterSource.measureBlock(studioPhoneBuffer, 0, numSamples);
         StudioVisualizer::Tap::instance().push(2,studioPhoneBuffer,numSamples,getSampleRate(),2);
-        const AudioBuffer<float>* phoneSend=&studioPhoneBuffer;
-        if(studioPhoneEQ.needsProcess() && studioPhoneEQBuffer.getNumSamples()>=numSamples){
-            for(int ch=0;ch<2;++ch)studioPhoneEQBuffer.copyFrom(ch,0,studioPhoneBuffer,ch,0,numSamples);
-            studioPhoneEQ.process(studioPhoneEQBuffer,numSamples,2,getSampleRate());
-            phoneSend=&studioPhoneEQBuffer;
-        }
-        StudioVisualizer::Tap::instance(6).pushOne(2,*phoneSend,numSamples,getSampleRate(),2);
-        if (!mMainSendMute.get()) phone.sendTo(*phoneSend, sendWorkBuffer, numSamples, sendPanChannels);
+        // The monitor later in this block reads this same buffer.
+        // Processing in place avoids a second EQ pass and extra copies.
+        studioPhoneEQ.process(studioPhoneBuffer,numSamples,2,getSampleRate());
+        StudioVisualizer::Tap::instance(6).pushOne(2,studioPhoneBuffer,numSamples,getSampleRate(),2);
+        if (!mMainSendMute.get()) phone.sendTo(studioPhoneBuffer, sendWorkBuffer, numSamples, sendPanChannels);
     }
 #endif
 
