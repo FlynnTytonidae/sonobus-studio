@@ -941,6 +941,24 @@ public:
     }
 #endif
 
+#if JUCE_ANDROID
+    void studioBack(){
+        if(auto* modal=Component::getCurrentlyModalComponent()){
+            if(auto* box=dynamic_cast<CallOutBox*>(modal))box->dismiss();
+            else modal->exitModalState(0);
+            return;
+        }
+        if(mainWindow)if(auto* ed=dynamic_cast<SonobusAudioProcessorEditor*>(mainWindow->getEditor()))
+            if(ed->studioHandleBack())return;
+        LocalRef<jobject> activity(getMainActivity());
+        if(activity!=nullptr){
+            auto* env=getEnv();LocalRef<jclass> cls(env->GetObjectClass(activity.get()));
+            auto method=env->GetMethodID(cls.get(),"studioBackToHome","()V");
+            if(method)env->CallVoidMethod(activity.get(),method);
+            if(env->ExceptionCheck())env->ExceptionClear();
+        }
+    }
+#endif
     void systemRequestedQuit() override
     {
         DBG("Requested quit");
@@ -1032,6 +1050,11 @@ bool studioRequestAppearanceReload() {
             current->reloadStudioAppearance();
     });
     return true;
+}
+void JNICALL studioBackJni(JNIEnv*,jobject){
+    MessageManager::callAsync([]{
+        if(auto* app=dynamic_cast<SonobusStandaloneFilterApp*>(JUCEApplicationBase::getInstance()))app->studioBack();
+    });
 }
 void JNICALL studioPhoneSamplesJni (JNIEnv* env, jobject, jshortArray data, jint count)
 {

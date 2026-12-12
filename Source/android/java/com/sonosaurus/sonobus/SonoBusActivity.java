@@ -344,6 +344,21 @@ public class SonoBusActivity   extends Activity
         StudioPhoneCapture.compressor = (flags & 8) != 0;
     }
 
+    private native void studioBack();
+    private android.window.OnBackInvokedCallback studioBackCallback;
+    @Override public void onBackPressed(){ studioBack(); }
+    public final void studioBackToHome(){runOnUiThread(()->moveTaskToBack(true));}
+    public final int studioAnalysisInset(int edge){
+        android.view.View decor=getWindow().getDecorView();
+        if(Build.VERSION.SDK_INT<28)return 0;
+        android.view.WindowInsets insets=decor.getRootWindowInsets();
+        if(insets==null)return 0;
+        android.view.DisplayCutout cut=insets.getDisplayCutout();
+        int px=0;
+        if(cut!=null){switch(edge){case 0:px=cut.getSafeInsetTop();break;case 1:px=cut.getSafeInsetLeft();break;case 2:px=cut.getSafeInsetRight();break;case 3:px=cut.getSafeInsetBottom();break;}}
+        if(Build.VERSION.SDK_INT>=30 && edge==0)px=Math.max(px,insets.getInsetsIgnoringVisibility(android.view.WindowInsets.Type.statusBars()).top);
+        return (int)Math.ceil(px/getResources().getDisplayMetrics().density);
+    }
     private boolean studioAnalysisFull=false;
     public final void studioAnalysisImmersive(int value) {
         runOnUiThread(() -> {
@@ -513,6 +528,10 @@ public class SonoBusActivity   extends Activity
 
         // call the native C++ class constructor
         constructNativeClass();
+        if(Build.VERSION.SDK_INT>=33){
+            studioBackCallback=()->studioBack();
+            getOnBackInvokedDispatcher().registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT,studioBackCallback);
+        }
         studioActivity = new WeakReference<>(this);
         // Reset the experimental default once on migration, not on every launch.
         android.content.SharedPreferences prefs = getSharedPreferences("studio_android", MODE_PRIVATE);
@@ -538,6 +557,7 @@ public class SonoBusActivity   extends Activity
         // call the native C++ class destructor
         studioPermissionHandler.removeCallbacks(studioPermissionPrompt);
         if (studioActivity.get() == this) studioActivity.clear();
+        if(Build.VERSION.SDK_INT>=33 && studioBackCallback!=null){getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback(studioBackCallback);studioBackCallback=null;}
         destroyNativeClass();
 
         super.onDestroy();

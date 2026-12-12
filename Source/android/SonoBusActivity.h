@@ -90,6 +90,7 @@ namespace juce {
 void JNICALL studioNotificationActionJni (JNIEnv*, jobject, jint, jlong);
 void JNICALL studioPhoneSamplesJni (JNIEnv*, jobject, jshortArray, jint);
 void JNICALL studioPhoneActiveJni (JNIEnv*, jobject, jboolean);
+void JNICALL studioBackJni(JNIEnv*,jobject);
 
 #define JNI_CLASS_MEMBERS(METHOD, STATICMETHOD, FIELD, STATICFIELD, CALLBACK) \
     METHOD (setForegroundServiceActive,     "setForegroundServiceActive", "(Z)V") \
@@ -97,7 +98,8 @@ void JNICALL studioPhoneActiveJni (JNIEnv*, jobject, jboolean);
     METHOD (updateStudioMedia, "updateStudioMedia", "(Ljava/lang/String;ZJJ)V") \
     CALLBACK (studioNotificationActionJni, "studioNotificationAction", "(IJ)V") \
     CALLBACK (studioPhoneSamplesJni, "studioPhoneSamples", "([SI)V") \
-    CALLBACK (studioPhoneActiveJni, "studioPhoneActive", "(Z)V")
+    CALLBACK (studioPhoneActiveJni, "studioPhoneActive", "(Z)V") \
+    CALLBACK (studioBackJni, "studioBack", "()V")
 
     DECLARE_JNI_CLASS (SonoBusActivity, JUCE_ANDROID_ACTIVITY_OVERRIDE_CLASSPATH);
 #undef JNI_CLASS_MEMBERS

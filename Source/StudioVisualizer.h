@@ -15,9 +15,9 @@ public:
         title.setFont(13.0f);addAndMakeVisible(title);
         const char* sources[]={"Microphone (post FX)","Phone audio","Outgoing mix","Incoming mix","Final output"};
         for(int i=0;i<5;++i)source.addItem(sources[i],i+1);
-        const char* modes[]={"Spectrum","Spectrogram","Waveform","Stereo vectorscope"};
-        for(int i=0;i<4;++i)mode.addItem(modes[i],i+1);
-        source.setSelectedId(3,dontSendNotification);mode.setSelectedId(initialMode,dontSendNotification);
+        const char* modes[]={"Spectrum","Spectrogram","Waveform","Stereo vectorscope","Level meters","Phase correlation"};
+        for(int i=0;i<6;++i)mode.addItem(modes[i],i+1);
+        source.setSelectedId(initialMode==6?4:initialMode==5?5:3,dontSendNotification);mode.setSelectedId(initialMode,dontSendNotification);
         addAndMakeVisible(source);addAndMakeVisible(mode);
         freeze.setButtonText("Freeze");freeze.setClickingTogglesState(true);addAndMakeVisible(freeze);
         clear.setButtonText("Clear");addAndMakeVisible(clear);
@@ -47,14 +47,14 @@ public:
     }
     static StudioAppearance::Palette instrumentPalette(int id) {
         using juce::Colour;
-        if(id==6)return {Colour(0xff000000),Colour(0xff000000),Colour(0xff245b66),Colour(0xff00eaff),Colour(0xffe700dc)};
+        if(id==6){auto a=StudioAppearance::accent(StudioAppearance::active());return {juce::Colours::black,juce::Colours::black,a.darker(0.8f),a,a.brighter(.25f)};}
         if(id==2)return {Colour(0xff07120b),Colour(0xff122219),Colour(0xff416a47),Colour(0xff83f08b),Colour(0xffc9e887)};
         if(id==3)return {Colour(0xff140e08),Colour(0xff292016),Colour(0xff6f5536),Colour(0xffffc16c),Colour(0xffe6e0b7)};
         if(id==4)return {Colour(0xff070c16),Colour(0xff182336),Colour(0xff465e80),Colour(0xff64c8ff),Colour(0xffd08ef6)};
         if(id==5)return {Colour(0xff090909),Colour(0xff202020),Colour(0xff686868),Colour(0xffeeeeee),Colour(0xffaaaaaa)};
         auto p=StudioAppearance::palette(StudioAppearance::active().theme);p.primary=StudioAppearance::accent(StudioAppearance::active());return p;
     }
-    void setWall(bool b,int index){wallMode=b;wallIndex=index;setCompact(b);title.setVisible(!b);resized();repaint();}
+    void setWall(bool b,int index){if(wallMode!=b)waterfall.clear(waterfall.getBounds(),juce::Colours::black);wallMode=b;wallIndex=index;setCompact(b);title.setVisible(!b);resized();repaint();}
     void setCompact(bool b) {
         if(compact==b)return;compact=b;
         for(auto* x:std::initializer_list<juce::Component*>{&source,&mode,&freeze,&clear})x->setVisible(!b);
@@ -63,7 +63,7 @@ public:
     }
     void resized() override {
         auto r=getLocalBounds().reduced(compact?4:7);
-        if(wallMode){plot=getLocalBounds().reduced(1);readout={};return;}
+        if(wallMode){plot=getLocalBounds();readout={};return;}
         title.setBounds(r.removeFromTop(compact?20:26));
         if(compact){readout=r.removeFromBottom(17);plot=r.reduced(1);return;}
         auto controls=r.removeFromTop(33);
@@ -78,14 +78,14 @@ public:
     void paint(juce::Graphics& g) override {
         using namespace juce;
         auto pal=instrumentPalette(wallMode?6:plotTheme);
-        if(wallMode&&wallIndex%2){pal.primary=Colour(0xffe700dc);pal.edge=Colour(0xff6b2166);pal.secondary=Colour(0xffffad42);}
+
         const auto accent=pal.primary;
         g.setColour(pal.panel);g.fillRoundedRectangle(getLocalBounds().toFloat(),5);
         g.setColour(pal.edge.withAlpha(.75f));g.drawRoundedRectangle(getLocalBounds().toFloat().reduced(.5f),5,1);
         g.setColour(pal.base);g.fillRect(plot);
         auto r=plot.toFloat().reduced(2);
         if(r.getWidth()<60||r.getHeight()<40)return;
-        auto inner=r.reduced(compact?3:8,compact?5:10);if(!wallMode){inner.removeFromLeft(compact?24:30);inner.removeFromBottom(15);}
+        auto inner=r.reduced(wallMode?2:compact?3:8,wallMode?2:compact?5:10);if(wallMode)inner.removeFromTop(12);else{inner.removeFromLeft(compact?24:30);inner.removeFromBottom(15);}
         if(inner.getWidth()<20||inner.getHeight()<20)return;
         g.setFont(compact?9.f:10.f);
         int m=mode.getSelectedId();
@@ -140,7 +140,7 @@ public:
             }
             g.setColour(Colours::lightgrey);
             if(!wallMode)g.drawText(String(1000.f*N/rate,1)+" ms  /  L + R",inner.removeFromBottom(14),Justification::centredRight);
-        }else{
+        }else if(m==4){
             float size=jmin(inner.getWidth(),inner.getHeight());
             auto square=Rectangle<float>(size,size).withCentre(inner.getCentre());
             auto centre=square.getCentre();float radius=size*.48f;
@@ -154,8 +154,27 @@ public:
                 g.fillRect(centre.x+side*radius,centre.y-mid*radius,1.5f,1.5f);
             }
             g.setColour(Colours::lightgrey);
-            g.drawText("M",Rectangle<float>(centre.x-8,square.getY(),16,13),Justification::centred);
-            g.drawText("S",Rectangle<float>(square.getRight()-14,centre.y-7,14,14),Justification::centred);
+            if(!wallMode)g.drawText("M",Rectangle<float>(centre.x-8,square.getY(),16,13),Justification::centred);
+            if(!wallMode)g.drawText("S",Rectangle<float>(square.getRight()-14,centre.y-7,14,14),Justification::centred);
+        }else if(m==5){
+            auto meter=inner.reduced(4);float height=meter.getHeight();
+            auto meterBar=[&](float db,float x,float ww){
+                for(int i=0;i<24;++i){float y=meter.getBottom()-(i+1)*height/24;float threshold=-60.f+(i+1)*60.f/24;
+                    g.setColour(accent.withAlpha(db>=threshold?.85f:.12f));g.fillRect(x,y,ww,jmax(1.f,height/24-1));}
+            };
+            meterBar(peakL,meter.getX(),meter.getWidth()*.22f);
+            meterBar(peakR,meter.getX()+meter.getWidth()*.27f,meter.getWidth()*.22f);
+            meterBar(rmsL,meter.getX()+meter.getWidth()*.55f,meter.getWidth()*.19f);
+            meterBar(rmsR,meter.getX()+meter.getWidth()*.79f,meter.getWidth()*.19f);
+            g.setColour(accent);g.setFont(10.f);g.drawFittedText(String(peak,1)+" dBFS",inner.toNearestInt().removeFromTop(13),Justification::centred,1);
+        }else{
+            auto track=inner.reduced(5);float mid=track.getCentreX();
+            g.setColour(accent.withAlpha(.23f));g.drawRect(track,1);
+            for(int k=1;k<8;++k)g.drawVerticalLine((int)(track.getX()+k*track.getWidth()/8),track.getY(),track.getBottom());
+            float xx=mid+jlimit(-1.f,1.f,correlation)*track.getWidth()*.5f;
+            g.setColour(accent.withAlpha(.75f));g.fillRect(jmin(mid,xx),track.getY()+track.getHeight()*.35f,std::abs(xx-mid),track.getHeight()*.3f);
+            g.setColour(accent);g.drawVerticalLine((int)xx,track.getY(),track.getBottom());
+            g.setFont(12.f);g.drawText(filled?String(correlation,2):String("--"),track.toNearestInt(),Justification::centred);
         }
         g.setColour(wallMode?accent.withAlpha(.65f):pal.edge);g.drawRect(plot,1);
         if(wallMode){g.setColour(accent.withAlpha(.8f));g.setFont(9.f);g.drawFittedText(mode.getText(),plot.reduced(5).removeFromTop(13),Justification::centredLeft,1);return;}
@@ -170,7 +189,7 @@ public:
     }
 private:
     void reset(){
-        left.fill(0);right.fill(0);spectrum.fill(-120);pos=filled=0;peak=rms=-90;correlation=0;
+        left.fill(0);right.fill(0);spectrum.fill(-120);pos=filled=0;peak=rms=peakL=peakR=rmsL=rmsR=-90;correlation=0;
         waterfall.clear(waterfall.getBounds(),juce::Colours::black);repaint();
     }
     float dbAt(float f)const{
@@ -197,13 +216,15 @@ private:
         });
         if(got==0){if(++emptyTicks==juce::jmax(2,refresh/3))reset();return;}emptyTicks=0;
         if(filled<N){repaint();return;}
-        double ll=0,rr=0,lr=0;float pk=0;
+        double ll=0,rr=0,lr=0;float pk=0,pl=0,pr=0;
         for(int i=0;i<N;++i){
             int j=(pos+i)%N;float x=left[j],y=right[j];
             fftL[i]={x*window[i],0};fftR[i]={y*window[i],0};
-            ll+=double(x)*x;rr+=double(y)*y;lr+=double(x)*y;pk=jmax(pk,std::abs(x),std::abs(y));
+            ll+=double(x)*x;rr+=double(y)*y;lr+=double(x)*y;pk=jmax(pk,std::abs(x),std::abs(y));pl=jmax(pl,std::abs(x));pr=jmax(pr,std::abs(y));
         }
         peak=Decibels::gainToDecibels(pk,-90.f);
+        peakL=Decibels::gainToDecibels(pl,-90.f);peakR=Decibels::gainToDecibels(pr,-90.f);
+        rmsL=Decibels::gainToDecibels((float)std::sqrt(ll/N),-90.f);rmsR=Decibels::gainToDecibels((float)std::sqrt(rr/N),-90.f);
         rms=Decibels::gainToDecibels((float)std::sqrt((ll+rr)/(2*N)),-90.f);
         correlation=(ll*rr>1e-16)?(float)(lr/std::sqrt(ll*rr)):0;
         if(mode.getSelectedId()<=2){
@@ -218,8 +239,8 @@ private:
                 for(int x=0;x<W;++x){
                     float f=20.f*std::pow(jmin(20000.f,rate*.5f)/20.f,float(x)/(W-1));
                     float v=jlimit(0.f,1.f,(dbAt(f)-floorDb)/float(-floorDb));
-                    auto pal=instrumentPalette(wallMode?6:plotTheme);if(wallMode&&wallIndex%2)pal.primary=Colour(0xffe700dc);
-                    auto c=v<.65f?pal.base.interpolatedWith(pal.primary,v/.65f):pal.primary.interpolatedWith(Colour(0xffffe9aa),(v-.65f)/.35f);
+                    auto pal=instrumentPalette(wallMode?6:plotTheme);
+                    auto c=wallMode?pal.base.interpolatedWith(pal.primary,std::pow(v,1.5f)):(v<.65f?pal.base.interpolatedWith(pal.primary,v/.65f):pal.primary.interpolatedWith(Colour(0xffffe9aa),(v-.65f)/.35f));
                     waterfall.setPixelAt(x,0,c);
                 }
             }
@@ -238,7 +259,7 @@ private:
     int slot=0,plotTheme=1,refresh=25,floorDb=-90;
     bool active=false,filledCurve=true,compact=false,wallMode=false;int wallIndex=0;
     int pos=0,filled=0,emptyTicks=0;
-    float rate=48000,peak=-90,rms=-90,correlation=0;
+    float rate=48000,peak=-90,rms=-90,correlation=0,peakL=-90,peakR=-90,rmsL=-90,rmsR=-90;
 };
 }
 #endif

@@ -17,6 +17,7 @@
 class ParametricEqView    : public EffectsBaseView, public Slider::Listener, public Button::Listener
 {
 public:
+    void setDisplayName(const String& s){titleLabel.setText(s,dontSendNotification);enableButton.setTitle(s);}
     ParametricEqView() 
     {
         // In your constructor, you should add any child components, and

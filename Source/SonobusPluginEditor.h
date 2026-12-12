@@ -171,6 +171,9 @@ public:
 
     // if returns true signifies go ahead and quit now, otherwise we'll handle it
     bool requestedQuit();
+#if JUCE_ANDROID
+    bool studioHandleBack();
+#endif
 
 
     bool loadSettingsFromFile(const File & file);
@@ -353,6 +356,9 @@ private:
     std::unique_ptr<Component> mMetContainer;
 
     std::unique_ptr<Component> mEffectsContainer;
+#if JUCE_ANDROID
+    TextButton mStudioReceiveEQButton {"Receive parametric EQ"};
+#endif
 
 
     std::unique_ptr<SonoDrawableButton> mRecordingButton;

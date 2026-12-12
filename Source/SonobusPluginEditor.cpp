@@ -5,6 +5,7 @@
 
 #include "StudioAppearance.h"
 #include "StudioAnalysisWorkspace.h"
+#include "StudioEQEditor.h"
 #include "SonobusPluginProcessor.h"
 #include "SonobusPluginEditor.h"
 
@@ -800,6 +801,14 @@ SonobusAudioProcessorEditor::SonobusAudioProcessorEditor (SonobusAudioProcessor&
         if(!mStudioAnalysis) {
             auto workspace=std::make_unique<StudioVisualizer::Workspace>(processor);
             workspace->onClose=[this] {if(mStudioAnalysis)mStudioAnalysis->setVisible(false);};
+            workspace->safeInset=[](int edge)->int{
+                juce::LocalRef<jobject> activity(juce::getMainActivity());
+                if(activity==nullptr)return 0;
+                auto* env=juce::getEnv();juce::LocalRef<jclass> cls(env->GetObjectClass(activity.get()));
+                auto m=env->GetMethodID(cls.get(),"studioAnalysisInset","(I)I");
+                int result=m?env->CallIntMethod(activity.get(),m,(jint)edge):0;
+                if(env->ExceptionCheck()){env->ExceptionClear();return 0;}return result;
+            };
             workspace->onImmersive=[](bool enabled){
                 juce::LocalRef<jobject> activity(juce::getMainActivity());
                 if(activity!=nullptr){auto* env=juce::getEnv();juce::LocalRef<jclass> cls(env->GetObjectClass(activity.get()));
@@ -1247,6 +1256,10 @@ SonobusAudioProcessorEditor::SonobusAudioProcessorEditor (SonobusAudioProcessor&
     }
 
     mEffectsContainer->addAndMakeVisible(mReverbHeaderBg.get());
+#if JUCE_ANDROID
+    mEffectsContainer->addAndMakeVisible(mStudioReceiveEQButton);
+    mStudioReceiveEQButton.onClick=[this]{StudioEQ::launch(mStudioReceiveEQButton,processor,3);};
+#endif
     mEffectsContainer->addAndMakeVisible(mReverbTitleLabel.get());
     mEffectsContainer->addAndMakeVisible(mReverbEnabledButton.get());
     mEffectsContainer->addAndMakeVisible(mReverbModelChoice.get());
@@ -2992,7 +3005,11 @@ void SonobusAudioProcessorEditor::showEffectsConfig(bool flag)
         
 #if JUCE_IOS || JUCE_ANDROID
         const int defWidth = 260; 
-        const int defHeight = 154;
+        const int defHeight = 154
+#if JUCE_ANDROID
+            + 38
+#endif
+            ;
 #else
         const int defWidth = 260; 
         const int defHeight = 135;
@@ -3007,7 +3024,11 @@ void SonobusAudioProcessorEditor::showEffectsConfig(bool flag)
         wrap->setViewedComponent(mEffectsContainer.get(), false);
         mEffectsContainer->setVisible(true);
         
-        effectsBox.performLayout(mEffectsContainer->getLocalBounds());
+        auto fxBounds=mEffectsContainer->getLocalBounds();
+#if JUCE_ANDROID
+        mStudioReceiveEQButton.setBounds(fxBounds.removeFromBottom(38).reduced(3));
+#endif
+        effectsBox.performLayout(fxBounds);
 
         auto headbgbounds = mReverbEnabledButton->getBounds().withRight(mReverbModelChoice->getRight()).expanded(2);
         mReverbHeaderBg->setRectangle (headbgbounds.toFloat());
@@ -3404,6 +3425,14 @@ void SonobusAudioProcessorEditor::componentParentHierarchyChanged (Component& co
     }
 }
 
+#if JUCE_ANDROID
+bool SonobusAudioProcessorEditor::studioHandleBack(){
+    if(auto* ws=dynamic_cast<StudioVisualizer::Workspace*>(mStudioAnalysis.get()))
+        if(ws->isVisible()){ws->back();return true;}
+    if(mConnectView&&mConnectView->isVisible()){mConnectView->escapePressed();return true;}
+    return false;
+}
+#endif
 bool SonobusAudioProcessorEditor::keyPressed (const KeyPress & key)
 {
     DBG("Got key: " << key.getTextCharacter() << "  isdown: " << (key.isCurrentlyDown() ? 1 : 0) << " keycode: " << key.getKeyCode() << " pcode: " << (int)'p');

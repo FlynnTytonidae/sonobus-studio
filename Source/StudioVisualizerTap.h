@@ -10,7 +10,7 @@ namespace StudioVisualizer {
 class Tap {
 public:
     struct Frame { float l,r,rate; uint32_t token; };
-    static Tap& instance(int slot=0){static Tap taps[4];return taps[juce::jlimit(0,3,slot)];}
+    static Tap& instance(int slot=0){static Tap taps[7];return taps[juce::jlimit(0,6,slot)];}
     uint32_t select(int source) {
         auto next=(selection.load(std::memory_order_relaxed)+8u)&~7u;
         next|=(uint32_t)source;
@@ -21,7 +21,7 @@ public:
     // Existing processor taps fan out to independent dashboard slots. Each
     // slot retains a single producer and single consumer with bounded storage.
     void push(int source,const juce::AudioBuffer<float>& b,int n,double rate,int channels) noexcept {
-        for(int i=0;i<4;++i) instance(i).pushOne(source,b,n,rate,channels);
+        for(int i=0;i<7;++i) instance(i).pushOne(source,b,n,rate,channels);
     }
     void pushOne(int source,const juce::AudioBuffer<float>& b,int n,double rate,int channels) noexcept {
         auto token=selection.load(std::memory_order_acquire);

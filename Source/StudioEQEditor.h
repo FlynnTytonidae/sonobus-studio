@@ -35,10 +35,11 @@ public:
         refreshPeers();target.setSelectedId(1,dontSendNotification);load();
     }
     ~Editor()override{setActive(false);}
+    void chooseTarget(int id,const String& key={}){refreshPeers();if(id>=4){id=0;for(size_t i=0;i<peers.size();++i)if(peers[i].key==key){id=(int)i+4;break;}}target.setSelectedId(id,dontSendNotification);load();}
     void setActive(bool on){
         if(active==on)return;active=on;
         if(on){refreshPeers();load();startTimerHz(20);}
-        else{stopTimer();StudioVisualizer::Tap::instance().select(0);}
+        else{stopTimer();StudioVisualizer::Tap::instance(6).select(0);}
     }
     void resized()override{
         auto r=getLocalBounds().reduced(6);auto line=r.removeFromTop(36);
@@ -109,18 +110,18 @@ private:
         if(!change&&target.getNumItems()>0){peers=std::move(next);return;}
         int old=target.getSelectedId();Peer prev;bool wasPeer=peerTarget(prev);peers=std::move(next);target.clear(dontSendNotification);
         target.addItem("Mic / send",1);target.addItem("Phone / send",2);target.addItem("All peers / listen",3);
-        int wanted=old>=1&&old<=3?old:1;for(size_t i=0;i<peers.size();++i){target.addItem("Listen: "+(peers[i].name.isEmpty()?String("Peer ")+String((int)i+1):peers[i].name),(int)i+4);if(wasPeer&&prev.key==peers[i].key)wanted=(int)i+4;}
+        int wanted=old>=1&&old<=3?old:0;for(size_t i=0;i<peers.size();++i){target.addItem("Listen: "+(peers[i].name.isEmpty()?String("Peer ")+String((int)i+1):peers[i].name),(int)i+4);if(wasPeer&&prev.key==peers[i].key)wanted=(int)i+4;}
         target.setSelectedId(wanted,dontSendNotification);load();
     }
     static constexpr int fftN=2048;
     void selectSpectrum(){
         int id=target.getSelectedId(),src=id==1?1:id==2?2:id==3?4:0;
-        token=StudioVisualizer::Tap::instance().select(src);
+        token=StudioVisualizer::Tap::instance(6).select(src);
         spectrumPos=spectrumFilled=0;empty=0;spectrum.fill(-90);
     }
     void timerCallback()override{
         if(++ticks%20==0)refreshPeers();
-        auto got=StudioVisualizer::Tap::instance().drain(token,[this](const StudioVisualizer::Tap::Frame& f){
+        auto got=StudioVisualizer::Tap::instance(6).drain(token,[this](const StudioVisualizer::Tap::Frame& f){
             if(f.rate!=fftRate){fftRate=f.rate;spectrumPos=spectrumFilled=0;}
             samples[spectrumPos]=(std::abs(f.l)>std::abs(f.r)?f.l:f.r);
             spectrumPos=(spectrumPos+1)%fftN;spectrumFilled=jmin(fftN,spectrumFilled+1);
@@ -138,5 +139,25 @@ private:
     SonobusAudioProcessor& p;Settings a=flat();std::vector<Peer> peers;
     ComboBox target,presets,type,bandSelect;ToggleButton enabled;TextButton resetButton;Slider freq,gain,q;Rectangle<int> graph;int selected=3;bool dragging=false;
 };
+// Close the old mixer callout before opening an editor-owned EQ callout.
+// The deferred callback checks the editor lifetime, not the old FX component.
+inline void launch(Component& anchor,SonobusAudioProcessor& processor,int targetId,const String& peerKey={}) {
+    auto* parent=anchor.findParentComponentOfClass<AudioProcessorEditor>();
+    if(!parent)parent=dynamic_cast<AudioProcessorEditor*>(&anchor);
+    if(!parent)return;
+    Component::SafePointer<AudioProcessorEditor> safe(parent);
+    auto* proc=&processor;
+    ModalComponentManager::getInstance()->cancelAllModalComponents();
+    Timer::callAfterDelay(120,[safe,proc,targetId,peerKey]{
+        if(!safe)return;
+        auto panel=std::make_unique<Editor>(*proc);
+        panel->chooseTarget(targetId,peerKey);
+        panel->setSize(jmax(160,safe->getWidth()-22),jmax(220,safe->getHeight()-48));
+        panel->setActive(true);
+        auto anchor=safe->getLocalBounds().withSizeKeepingCentre(2,2);
+        auto& box=CallOutBox::launchAsynchronously(std::move(panel),anchor,safe.getComponent(),false);
+        box.setDismissalMouseClicksAreAlwaysConsumed(true);
+    });
+}
 }
 #endif

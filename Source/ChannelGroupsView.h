@@ -87,6 +87,10 @@ protected:
     std::unique_ptr<ExpanderView> expanderView;
 
     std::unique_ptr<ParametricEqView> eqView;
+#if JUCE_ANDROID
+    Component studioEQRow;
+    TextButton studioEQHeader {"Parametric EQ / 7-band"};
+#endif
 
     std::unique_ptr<ReverbSendView> reverbSendView;
 

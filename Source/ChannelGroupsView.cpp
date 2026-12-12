@@ -3,6 +3,7 @@
 
 #include "StudioAppearance.h"
 #include "ChannelGroupsView.h"
+#include "StudioEQEditor.h"
 #if JUCE_ANDROID
 #include "StudioPhoneAudio.h"
 #include "juce_core/native/juce_BasicNativeHeaders.h"
@@ -59,6 +60,16 @@ ChannelGroupEffectsView::ChannelGroupEffectsView(SonobusAudioProcessor& proc, bo
 
     effectsConcertina->addPanel(-1, expanderView.get(), false);
     effectsConcertina->addPanel(-1, compressorView.get(), false);
+#if JUCE_ANDROID
+    eqView->setDisplayName("Classic EQ");
+    effectsConcertina->addPanel(-1,&studioEQRow,false);
+    effectsConcertina->setCustomPanelHeader(&studioEQRow,&studioEQHeader,false);
+    studioEQHeader.onClick=[this]{
+        auto key=peerMode?processor.getStudioPeerEQKey(peerIndex):String();
+        if(peerMode&&key.isEmpty())return;
+        StudioEQ::launch(studioEQHeader,processor,peerMode?4:1,key);
+    };
+#endif
     effectsConcertina->addPanel(-1, eqView.get(), false);
     effectsConcertina->addPanel(-1, reverbSendView.get(), false);
     effectsConcertina->addPanel(-1, polarityInvertView.get(), false);
@@ -103,6 +114,9 @@ juce::Rectangle<int> ChannelGroupEffectsView::getMinimumContentBounds() const {
 
     defHeight = jmax(minbounds.getHeight(), minexpbounds.getHeight(), mineqbounds.getHeight(), jmax(minrevbounds.getHeight(), minprvbounds.getHeight())) + 5*headbounds.getHeight() + 8;
 
+#if JUCE_ANDROID
+    defHeight+=headbounds.getHeight();
+#endif
     return Rectangle<int>(0,0,defWidth,defHeight);
 }
 
@@ -221,6 +235,12 @@ void ChannelGroupEffectsView::updateLayout()
     auto minprvbounds = polarityInvertView->getMinimumContentBounds();
 
     int gcount = 5 ;
+#if JUCE_ANDROID
+    ++gcount;
+    effectsConcertina->setPanelHeaderSize(&studioEQRow,mineqheadbounds.getHeight());
+    effectsConcertina->setMaximumPanelSize(&studioEQRow,1);
+    effectsConcertina->setPanelSize(&studioEQRow,0,false);
+#endif
 
     effectsBox.items.clear();
     effectsBox.flexDirection = FlexBox::Direction::column;
@@ -3468,7 +3488,9 @@ namespace {
 class PhoneEffectsPanel : public Component, private CompressorView::Listener,
                           private EffectsBaseView::HeaderListener {
 public:
-    explicit PhoneEffectsPanel(std::function<void()> changed) : onChanged(std::move(changed)) {
+    explicit PhoneEffectsPanel(SonobusAudioProcessor& p,std::function<void()> changed) : onChanged(std::move(changed)) {
+        eqButton.setButtonText("Parametric EQ / 7-band");
+        eqButton.onClick=[this,&p]{StudioEQ::launch(eqButton,p,2);};addAndMakeVisible(eqButton);
         auto& a = StudioPhoneAudio::instance();
         heading.setText("Phone Audio FX", dontSendNotification);
         heading.setFont(15.0f);
@@ -3499,7 +3521,7 @@ public:
         addAndMakeVisible(compressor);
         addAndMakeVisible(compressor.getHeaderComponent());
         setSize(jmax(300,compressor.getMinimumContentBounds().getWidth()+12),
-                30+4*34+compressor.getMinimumHeaderBounds().getHeight()+compressor.getMinimumContentBounds().getHeight()+16);
+                30+5*34+compressor.getMinimumHeaderBounds().getHeight()+compressor.getMinimumContentBounds().getHeight()+16);
     }
     ~PhoneEffectsPanel() override {
         compressor.removeListener(this);
@@ -3509,6 +3531,7 @@ public:
         auto r=getLocalBounds().reduced(6);
         heading.setBounds(r.removeFromTop(30));
         for(auto* button:toggles) button->setBounds(r.removeFromTop(34));
+        eqButton.setBounds(r.removeFromTop(34).reduced(1));
         compressor.getHeaderComponent()->setBounds(r.removeFromTop(compressor.getMinimumHeaderBounds().getHeight()));
         compressor.setBounds(r);
     }
@@ -3524,6 +3547,7 @@ private:
         onChanged();
     }
     Label heading;
+    TextButton eqButton;
     OwnedArray<ToggleButton> toggles;
     CompressorView compressor;
     std::function<void()> onChanged;
@@ -3536,7 +3560,7 @@ void ChannelGroupsView::showPhoneMenu(Component* source, int kind)
     auto bounds = parent->getLocalArea(nullptr, source->getScreenBounds());
     SafePointer<ChannelGroupsView> safe(this);
     if (kind == 1) {
-        auto panel=std::make_unique<PhoneEffectsPanel>([safe] {
+        auto panel=std::make_unique<PhoneEffectsPanel>(processor,[safe] {
             if (safe && safe->mPhoneChannelView) {
                 auto& a=StudioPhoneAudio::instance();
                 safe->mPhoneChannelView->fxButton->setToggleState(a.effects.load()!=0 || a.muted.load(), dontSendNotification);
