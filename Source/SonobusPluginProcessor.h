@@ -18,6 +18,7 @@
 #include "EffectParams.h"
 #include "StudioParametricEQ.h"
 #include "StudioReverb.h"
+#include "StudioDelay.h"
 #include "ChannelGroup.h"
 
 #include "zitaRev.h"
@@ -287,6 +288,7 @@ public:
     String getStudioPeerEQKey(int index) const;
     uint64_t getStudioPeerAnalyzerId(int index,const String& key) const;
     StudioReverb::Engine studioInputVerb,studioOutputVerb;
+    StudioDelay::Engine studioMicDelay,studioPhoneDelay,studioReceiveDelay;
 #endif
 
     int32_t handleSourceEvents(const aoo_event ** events, int32_t n, int32_t sourceId);

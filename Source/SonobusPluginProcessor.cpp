@@ -7092,6 +7092,7 @@ void SonobusAudioProcessor::prepareToPlay (double sampleRate, int samplesPerBloc
     studioPeerEQBuffer.setSize(64,jmax(8192,samplesPerBlock));
     studioMicEQ.reset();studioPhoneEQ.reset();studioReceiveEQ.reset();
     studioInputVerb.prepare(sampleRate);studioOutputVerb.prepare(sampleRate);
+    studioMicDelay.prepare(sampleRate);studioPhoneDelay.prepare(sampleRate);studioReceiveDelay.prepare(sampleRate);
 #endif
 
     if (sendMeterSource.getNumChannels() < realsendchans) {
@@ -7559,6 +7560,8 @@ void SonobusAudioProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer
     // Both paths retain their independent pan, gain, mute and monitor delay.
     // Do not filter the unused file/metronome/soundboard channel slots.
     studioMicEQ.process(inputPostBuffer,numSamples,destch,getSampleRate());
+    StudioVisualizer::Tap::instance(6).pushOne(1,inputPostBuffer,numSamples,getSampleRate(),destch);
+    studioMicDelay.process(inputPostBuffer,numSamples,destch,useBpm);
     if(doinreverb){
         int start=0;
         for(int i=0;i<mInputChannelGroupCount && i<MAX_CHANGROUPS;++i){
@@ -7620,8 +7623,7 @@ void SonobusAudioProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer
     }
 
 #if JUCE_ANDROID
-    // The send buffer is already EQ'd; observe it without filtering twice.
-    StudioVisualizer::Tap::instance(6).pushOne(1,sendWorkBuffer,numSamples,getSampleRate(),sendPanChannels);
+    // Studio EQ analysis is taken before the delay stage in the shared input path.
 #endif
     // MAIN EFFECTS BUS
     bool mainReverbEnabled = mMainReverbEnabled.get();
@@ -7870,6 +7872,7 @@ void SonobusAudioProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer
         // Processing in place avoids a second EQ pass and extra copies.
         studioPhoneEQ.process(studioPhoneBuffer,numSamples,2,getSampleRate());
         StudioVisualizer::Tap::instance(6).pushOne(2,studioPhoneBuffer,numSamples,getSampleRate(),2);
+        studioPhoneDelay.process(studioPhoneBuffer,numSamples,2,useBpm);
         if (!mMainSendMute.get()) phone.sendTo(studioPhoneBuffer, sendWorkBuffer, numSamples, sendPanChannels);
     }
 #endif
@@ -8261,6 +8264,7 @@ void SonobusAudioProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer
     studioReceiveEQ.process(tempBuffer,numSamples,totalOutputChannels,getSampleRate());
     StudioVisualizer::Tap::instance().push(4,tempBuffer,numSamples,getSampleRate(),totalOutputChannels);
     StudioVisualizer::Tap::instance(6).pushOne(4,tempBuffer,numSamples,getSampleRate(),totalOutputChannels);
+    studioReceiveDelay.process(tempBuffer,numSamples,totalOutputChannels,useBpm);
 #endif
     for (int channel = 0; channel < totalOutputChannels; ++channel) {
 

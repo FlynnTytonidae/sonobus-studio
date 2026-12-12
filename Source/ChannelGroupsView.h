@@ -90,6 +90,8 @@ protected:
 #if JUCE_ANDROID
     Component studioEQRow;
     TextButton studioEQHeader {"Parametric EQ / 7-band"};
+    Component studioDelayRow;
+    TextButton studioDelayHeader {"Studio Delay / Stereo"};
 #endif
 
     std::unique_ptr<ReverbSendView> reverbSendView;

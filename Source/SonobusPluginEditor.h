@@ -359,6 +359,7 @@ private:
 #if JUCE_ANDROID
     TextButton mStudioReceiveEQButton {"Receive parametric EQ"};
     TextButton mStudioOutputVerbButton {"Studio Reverb / Advanced"};
+    TextButton mStudioReceiveDelayButton {"Studio Delay / Stereo"};
 #endif
 
 
