@@ -6,6 +6,7 @@
 #include "SonobusPluginProcessor.h"
 #include "StudioAudioImport.h"
 #include "StudioPhoneAudio.h"
+#include "StudioVisualizerTap.h"
 #include "SonobusPluginEditor.h"
 
 #include "RunCumulantor.h"
@@ -7512,6 +7513,9 @@ void SonobusAudioProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer
 
 
     postinputMeterSource.measureBlock (inputPostBuffer, 0, numSamples);
+#if JUCE_ANDROID
+    StudioVisualizer::Tap::instance().push(1,inputPostBuffer,numSamples,getSampleRate(),destch);
+#endif
 
 
     // compressor makeup meter level per channel
@@ -7796,12 +7800,16 @@ void SonobusAudioProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer
         auto& phone = StudioPhoneAudio::instance();
         phone.render(studioPhoneBuffer, numSamples, getSampleRate());
         studioPhoneMeterSource.measureBlock(studioPhoneBuffer, 0, numSamples);
+        StudioVisualizer::Tap::instance().push(2,studioPhoneBuffer,numSamples,getSampleRate(),2);
         if (!mMainSendMute.get()) phone.sendTo(studioPhoneBuffer, sendWorkBuffer, numSamples, sendPanChannels);
     }
 #endif
 
     // send meter post panning (and post file and met)
     sendMeterSource.measureBlock (sendWorkBuffer, 0, numSamples);
+#if JUCE_ANDROID
+    StudioVisualizer::Tap::instance().push(3,sendWorkBuffer,numSamples,getSampleRate(),sendPanChannels);
+#endif
 
 
     bool hearlatencytest = mHearLatencyTest.get();
@@ -8165,6 +8173,9 @@ void SonobusAudioProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer
     
     
     // add from tempBuffer (audio from remote peers)
+#if JUCE_ANDROID
+    StudioVisualizer::Tap::instance().push(4,tempBuffer,numSamples,getSampleRate(),totalOutputChannels);
+#endif
     for (int channel = 0; channel < totalOutputChannels; ++channel) {
 
         buffer.addFrom(channel, 0, tempBuffer, channel, 0, numSamples);
@@ -8287,6 +8298,9 @@ void SonobusAudioProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer
 
     
     outputMeterSource.measureBlock (buffer, 0, numSamples);
+#if JUCE_ANDROID
+    StudioVisualizer::Tap::instance().push(5,buffer,numSamples,getSampleRate(),mainBusOutputChannels);
+#endif
 
     // output to file writer if necessary
     if (writingpossible) {

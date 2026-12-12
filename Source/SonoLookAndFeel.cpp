@@ -1080,7 +1080,19 @@ void SonoLookAndFeel::drawRotarySlider (Graphics& g, int x, int y, int width, in
     if(StudioAppearance::hardware()) {
         // A shaded hardware knob inside the unchanged value arc.
         auto face=Rectangle<float>(radius*1.15f,radius*1.15f).withCentre(bounds.getCentre());
-        Colour metal=StudioAppearance::palette(StudioAppearance::active().theme).panel;
+        int theme=StudioAppearance::active().theme;
+        Colour metal=StudioAppearance::palette(theme).panel;
+        if(theme==7 || theme==8) {
+            g.setColour(metal);g.fillRect(face);
+            g.setColour(fill);g.drawRect(face,1.0f);
+            auto centre=face.getCentre();
+            auto tip=centre+Point<float>(std::sin(toAngle),-std::cos(toAngle))*(face.getWidth()*0.40f);
+            g.drawLine(Line<float>(centre,tip),2.0f);
+            return;
+        }
+        if(theme==9) metal=Colour(0xffb8a58a);
+        if(theme==10) metal=Colour(0xff282d38);
+        if(theme==11) metal=Colour(0xff7a99aa);
         ColourGradient grad(metal.brighter(0.7f),face.getX(),face.getY(),
                             metal.darker(0.5f),face.getRight(),face.getBottom(),false);
         g.setGradientFill(grad);g.fillEllipse(face);
@@ -1284,6 +1296,10 @@ void SonoLookAndFeel::drawLinearSlider (Graphics& g, int x, int y, int width, in
                 auto r=Rectangle<float>(slider.isHorizontal()?size*0.85f:size*1.55f,
                                         slider.isHorizontal()?size*1.55f:size*0.85f).withCentre(maxPoint);
                 auto col=slider.findColour(Slider::thumbColourId);
+                int theme=StudioAppearance::active().theme;
+                if(theme==9) col=Colour(0xffc8b69a);
+                if(theme==10) col=Colour(0xff626d81);
+                if(theme==8) col=StudioAppearance::palette(theme).primary;
                 StudioAppearance::surface(g,r,col,StudioAppearance::active().theme);
                 g.setColour(Colours::black.withAlpha(0.65f));
                 if(slider.isHorizontal()) g.drawLine(r.getCentreX(),r.getY()+3,r.getCentreX(),r.getBottom()-3,1.0f);

@@ -13,8 +13,8 @@ struct Settings {
 
 inline const char* themeName(int i) {
     static const char* names[] = {"Original SonoBus", "Studio Graphite", "Analog Console",
-                                  "Midnight OLED", "Silver Hardware", "Classic 2000", "Virtual Console"};
-    return names[juce::jlimit(0,6,i)];
+                                  "Midnight OLED", "Silver Hardware", "Classic 2000", "Virtual Console", "Tracker 95", "Phosphor Terminal", "Tape Machine", "Rack DSP", "Glass DAW 2008"};
+    return names[juce::jlimit(0,11,i)];
 }
 inline juce::File settingsFile() {
     return juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory)
@@ -30,7 +30,7 @@ inline Settings load() {
     if (f.existsAsFile()) {
         auto lines = juce::StringArray::fromLines(f.loadFileAsString());
         if (lines.size() >= 4) {
-            s.theme = juce::jlimit(0,6,lines[0].getIntValue());
+            s.theme = juce::jlimit(0,11,lines[0].getIntValue());
             s.accent = juce::jlimit(0,7,lines[1].getIntValue());
             s.font = juce::jlimit(85,110,lines[2].getIntValue());
             if (validHex(lines[3])) s.custom = lines[3].toUpperCase();
@@ -62,6 +62,11 @@ inline Palette palette(int theme) {
         case 4: return {Colour(0xff22272c),Colour(0xff404950),Colour(0xff929da5),Colour(0xff72c7ed),Colour(0xffc2cbd2)};
         case 5: return {Colour(0xff272a2e),Colour(0xff42474d),Colour(0xff8c9299),Colour(0xff79b4e5),Colour(0xffb5c1c9)};
         case 6: return {Colour(0xff17242b),Colour(0xff30434d),Colour(0xff6a8692),Colour(0xff50cbd8),Colour(0xffe0ac59)};
+        case 7: return {Colour(0xff20223a),Colour(0xff383c58),Colour(0xff777b9e),Colour(0xff67bde8),Colour(0xffe3c77d)};
+        case 8: return {Colour(0xff07120b),Colour(0xff10251a),Colour(0xff42664a),Colour(0xff85ef79),Colour(0xffb6ed91)};
+        case 9: return {Colour(0xff322a22),Colour(0xff594b3a),Colour(0xff9a876a),Colour(0xffe4bf77),Colour(0xffe8d6b4)};
+        case 10:return {Colour(0xff161922),Colour(0xff333746),Colour(0xff747d91),Colour(0xff72b7ff),Colour(0xffd19be3)};
+        case 11:return {Colour(0xff17232b),Colour(0xff364a56),Colour(0xff738e9d),Colour(0xff66e0e7),Colour(0xffa3d8f4)};
         default:return {Colour(0xff000000),Colour(0xff262626),Colour(0xff777777),Colour(0xff47b0f8),Colour(0xff9276aa)};
     }
 }
@@ -109,7 +114,7 @@ inline juce::Colour colour(juce::Colour c) {
     return c;
 #endif
 }
-inline bool hardware(int theme) { return theme==2 || theme==4 || theme==5 || theme==6; }
+inline bool hardware(int theme) { return theme==2 || theme==4 || theme>=5; }
 inline bool hardware() {
 #if JUCE_ANDROID
     return hardware(active().theme);
@@ -117,18 +122,46 @@ inline bool hardware() {
     return false;
 #endif
 }
-inline float corner(int theme) { return theme==5 ? 0.0f : theme==6 ? 2.0f : 4.0f; }
+inline float corner(int theme) { return theme==5 || theme==7 || theme==8 ? 0.0f : theme==6 || theme==10 ? 2.0f : theme==11 ? 9.0f : 4.0f; }
 
 inline void surface(juce::Graphics& g, juce::Rectangle<float> r, juce::Colour base,
                     int theme, bool down=false, bool strong=true) {
     if (r.isEmpty() || base.isTransparent()) return;
     using namespace juce;
     if (!hardware(theme)) { g.setColour(base); g.fillRoundedRectangle(r,4.0f); return; }
-    const float k=strong?0.26f:0.10f;
+    if(theme==7 || theme==8) {
+        g.setColour(down ? base.darker(0.22f) : base);
+        g.fillRect(r);
+        g.setColour(base.brighter(theme==7?0.65f:0.35f));
+        g.drawRect(r,1.0f);
+        if(theme==7 && r.getWidth()>5 && r.getHeight()>5) {
+            g.setColour(down?Colours::black:base.brighter(0.8f));
+            g.drawLine(r.getX()+1,r.getY()+1,r.getRight()-1,r.getY()+1);
+            g.drawLine(r.getX()+1,r.getY()+1,r.getX()+1,r.getBottom()-1);
+            g.setColour(base.darker(0.65f));
+            g.drawLine(r.getX()+1,r.getBottom()-1,r.getRight()-1,r.getBottom()-1);
+        } else if(theme==8 && down) {
+            g.setColour(palette(theme).primary.withAlpha(0.7f));
+            g.drawRect(r.reduced(2.0f),1.0f);
+        }
+        return;
+    }
+    const float k=strong?(theme==11?0.55f:0.26f):0.10f;
     auto light=base.brighter(k), dark=base.darker(strong?0.42f:0.16f);
     if (down) std::swap(light,dark);
     ColourGradient grad(light,r.getX(),r.getY(),dark,r.getX(),r.getBottom(),false);
-    if(theme==6 || theme==4) {
+    if(theme==9) {
+        grad.addColour(0.22,base.brighter(0.18f));
+        grad.addColour(0.82,base.darker(0.15f));
+    } else if(theme==10) {
+        grad.addColour(0.10,base.brighter(0.35f));
+        grad.addColour(0.16,base);
+        grad.addColour(0.85,base.darker(0.38f));
+    } else if(theme==11) {
+        grad.addColour(0.46,base.brighter(0.22f));
+        grad.addColour(0.51,base.darker(0.52f));
+        grad.addColour(0.94,base.brighter(0.12f));
+    } else if(theme==6 || theme==4) {
         grad.addColour(0.46,base.brighter(down?0.0f:0.10f));
         grad.addColour(0.50,base.darker(down?0.0f:0.13f));
     }
@@ -149,6 +182,7 @@ inline void surface(juce::Graphics& g, juce::Rectangle<float> r, juce::Colour ba
 }
 inline void surfaceFill(juce::Graphics& g, juce::Colour base, juce::Rectangle<float> bounds) {
     if (!hardware() || bounds.isEmpty()) {g.setColour(base);return;}
+    if(active().theme==7 || active().theme==8) {g.setColour(base);return;}
     juce::ColourGradient grad(base.brighter(0.10f),bounds.getX(),bounds.getY(),
         base.darker(0.18f),bounds.getX(),bounds.getBottom(),false);
     g.setGradientFill(grad);

@@ -1,0 +1,202 @@
+// SPDX-License-Identifier: GPLv3-or-later
+#pragma once
+#include "StudioVisualizerTap.h"
+#include "StudioAppearance.h"
+#if JUCE_ANDROID
+#include <array>
+#include <complex>
+namespace StudioVisualizer {
+class Panel final : public juce::Component, private juce::Timer {
+    static constexpr int N=2048, W=128,H=96;
+public:
+    Panel(): waterfall(juce::Image::RGB,W,H,true) {
+        using namespace juce;
+        title.setText("Audio visualizers",dontSendNotification);
+        title.setFont(18.0f);addAndMakeVisible(title);
+        const char* sources[]={"Microphone (post FX)","Phone audio","Outgoing mix","Incoming mix","Final output"};
+        for(int i=0;i<5;++i)source.addItem(sources[i],i+1);
+        const char* modes[]={"Spectrum","Spectrogram","Waveform","Stereo vectorscope"};
+        for(int i=0;i<4;++i)mode.addItem(modes[i],i+1);
+        source.setSelectedId(3,dontSendNotification);mode.setSelectedId(1,dontSendNotification);
+        addAndMakeVisible(source);addAndMakeVisible(mode);
+        freeze.setButtonText("Freeze");freeze.setClickingTogglesState(true);addAndMakeVisible(freeze);
+        clear.setButtonText("Clear");addAndMakeVisible(clear);
+        source.onChange=[this]{token=Tap::instance().select(freeze.getToggleState()?0:source.getSelectedId());reset();};
+        mode.onChange=[this]{repaint();};
+        clear.onClick=[this]{reset();};
+        freeze.onClick=[this]{
+            token=Tap::instance().select(freeze.getToggleState()?0:source.getSelectedId());
+            if(!freeze.getToggleState()) {filled=0;pos=0;}
+        };
+        token=Tap::instance().select(3);
+        for(int i=0;i<N;++i)window[i]=0.5f-0.5f*std::cos(2.0f*MathConstants<float>::pi*i/(N-1));
+        reset();startTimerHz(25);
+    }
+    ~Panel() override {stopTimer();Tap::instance().select(0);}
+    void resized() override {
+        auto r=getLocalBounds().reduced(7);
+        title.setBounds(r.removeFromTop(26));
+        auto controls=r.removeFromTop(33);
+        source.setBounds(controls.removeFromLeft(controls.getWidth()/2).reduced(2));
+        mode.setBounds(controls.reduced(2));
+        auto buttons=r.removeFromBottom(33);
+        freeze.setBounds(buttons.removeFromLeft(buttons.getWidth()/2).reduced(2));
+        clear.setBounds(buttons.reduced(2));
+        readout=r.removeFromBottom(23);
+        plot=r.reduced(3);
+    }
+    void paint(juce::Graphics& g) override {
+        using namespace juce;
+        const auto accent=StudioAppearance::accent(StudioAppearance::active());
+        const auto pal=StudioAppearance::palette(StudioAppearance::active().theme);
+        g.setColour(pal.base);g.fillRect(plot);
+        auto r=plot.toFloat().reduced(2);
+        if(r.getWidth()<60||r.getHeight()<40)return;
+        auto inner=r.reduced(8,10);inner.removeFromLeft(30);inner.removeFromBottom(15);
+        if(inner.getWidth()<20||inner.getHeight()<20)return;
+        g.setFont(10.f);
+        int m=mode.getSelectedId();
+        if(m<=2) {
+            float high=jmax(40.f,jmin(20000.f,rate*0.5f));
+            auto xFor=[&](float f){return inner.getX()+inner.getWidth()*std::log(f/20.f)/std::log(high/20.f);};
+            for(float f:{20.f,100.f,1000.f,10000.f,20000.f}){
+                if(f>high)continue;
+                float x=xFor(f);
+                g.setColour(pal.edge.withAlpha(.35f));g.drawVerticalLine((int)x,inner.getY(),inner.getBottom());
+                g.setColour(Colours::lightgrey);g.drawText(f>=1000?String((int)(f/1000))+"k":String((int)f),
+                    Rectangle<float>(x-14,inner.getBottom()+2,28,12),Justification::centred);
+            }
+            if(m==1) {
+                for(int db=-90;db<=0;db+=30){
+                    float y=inner.getBottom()-inner.getHeight()*(db+90)/90.f;
+                    g.setColour(pal.edge.withAlpha(.35f));g.drawHorizontalLine((int)y,inner.getX(),inner.getRight());
+                    g.setColour(Colours::lightgrey);g.drawText(String(db),Rectangle<float>(r.getX(),y-6,32,12),Justification::centredRight);
+                }
+                Path path;
+                for(int x=0;x<=(int)inner.getWidth();++x){
+                    float f=20.f*std::pow(high/20.f,x/inner.getWidth());
+                    float y=inner.getBottom()-inner.getHeight()*jlimit(0.f,1.f,(dbAt(f)+90.f)/90.f);
+                    if(x==0)path.startNewSubPath(inner.getX(),y);else path.lineTo(inner.getX()+x,y);
+                }
+                g.setColour(accent);g.strokePath(path,PathStrokeType(1.6f));
+            }else{
+                g.drawImage(waterfall,(int)inner.getX(),(int)inner.getY(),(int)inner.getWidth(),(int)inner.getHeight(),0,0,W,H);
+                g.setColour(Colours::lightgrey);g.drawText("Now",Rectangle<float>(r.getX(),inner.getY(),35,13),Justification::centredRight);
+                g.drawText("Old",Rectangle<float>(r.getX(),inner.getBottom()-13,35,13),Justification::centredRight);
+            }
+        } else if(m==3) {
+            g.setColour(pal.edge.withAlpha(.45f));
+            g.drawHorizontalLine((int)inner.getCentreY(),inner.getX(),inner.getRight());
+            g.drawHorizontalLine((int)inner.getY(),inner.getX(),inner.getRight());
+            g.drawHorizontalLine((int)inner.getBottom(),inner.getX(),inner.getRight());
+            for(int i=0;i<=4;++i)g.drawVerticalLine((int)(inner.getX()+i*inner.getWidth()/4),inner.getY(),inner.getBottom());
+            for(int ch=0;ch<2;++ch){
+                Path path;
+                for(int i=0;i<N;++i){
+                    auto sample=(ch==0?left:right)[(pos+i)%N];
+                    float x=inner.getX()+i*inner.getWidth()/(N-1);
+                    float y=inner.getCentreY()-jlimit(-1.f,1.f,sample)*inner.getHeight()*.48f;
+                    if(i==0)path.startNewSubPath(x,y);else path.lineTo(x,y);
+                }
+                g.setColour(ch==0?accent:pal.secondary.withAlpha(.8f));g.strokePath(path,PathStrokeType(1.f));
+            }
+            g.setColour(Colours::lightgrey);
+            g.drawText(String(1000.f*N/rate,1)+" ms  /  L + R",inner.removeFromBottom(14),Justification::centredRight);
+        }else{
+            float size=jmin(inner.getWidth(),inner.getHeight());
+            auto square=Rectangle<float>(size,size).withCentre(inner.getCentre());
+            auto centre=square.getCentre();float radius=size*.48f;
+            g.setColour(pal.edge.withAlpha(.6f));g.drawEllipse(square,1);
+            g.drawLine(centre.x-radius,centre.y,centre.x+radius,centre.y,1);
+            g.drawLine(centre.x,centre.y-radius,centre.x,centre.y+radius,1);
+            g.setColour(accent.withAlpha(.65f));
+            for(int i=0;i<N;i+=2){
+                auto x=left[i],y=right[i];
+                float side=jlimit(-1.f,1.f,(x-y)*.5f),mid=jlimit(-1.f,1.f,(x+y)*.5f);
+                g.fillRect(centre.x+side*radius,centre.y-mid*radius,1.5f,1.5f);
+            }
+            g.setColour(Colours::lightgrey);
+            g.drawText("M",Rectangle<float>(centre.x-8,square.getY(),16,13),Justification::centred);
+            g.drawText("S",Rectangle<float>(square.getRight()-14,centre.y-7,14,14),Justification::centred);
+        }
+        g.setColour(pal.edge);g.drawRect(plot,1);
+        g.setColour(Colours::lightgrey);g.setFont(11.f);
+        String stats="Peak "+String(peak,1)+" dBFS  |  RMS "+String(rms,1)+" dBFS";
+        if(m==4)stats+="  |  r "+String(correlation,2);
+        g.drawFittedText(stats,readout,Justification::centred,1);
+        if(filled==0){
+            g.setColour(Colours::lightgrey);g.drawText("Waiting for audio",plot,Justification::centred);
+        }
+    }
+private:
+    void reset(){
+        left.fill(0);right.fill(0);spectrum.fill(-90);pos=filled=0;peak=rms=-90;correlation=0;
+        waterfall.clear(waterfall.getBounds(),juce::Colours::black);repaint();
+    }
+    float dbAt(float f)const{
+        float index=juce::jlimit(0.f,float(N/2-2),f*N/rate);
+        int i=(int)index;float a=index-i;return spectrum[i]*(1-a)+spectrum[i+1]*a;
+    }
+    void transform(std::array<std::complex<float>,N>& data){
+        for(int i=1,j=0;i<N;++i){int bit=N>>1;for(;j&bit;bit>>=1)j^=bit;j^=bit;if(i<j)std::swap(data[i],data[j]);}
+        for(int len=2;len<=N;len*=2){
+            float angle=-2.f*juce::MathConstants<float>::pi/len;
+            std::complex<float> step(std::cos(angle),std::sin(angle));
+            for(int i=0;i<N;i+=len){
+                std::complex<float> w(1,0);
+                for(int j=0;j<len/2;++j){auto u=data[i+j],v=data[i+j+len/2]*w;data[i+j]=u+v;data[i+j+len/2]=u-v;w*=step;}
+            }
+        }
+    }
+    void timerCallback() override {
+        using namespace juce;
+        if(freeze.getToggleState())return;
+        int got=Tap::instance().drain(token,[this](const Tap::Frame& f){
+            if(rate!=f.rate){rate=f.rate;filled=0;pos=0;left.fill(0);right.fill(0);}
+            left[pos]=f.l;right[pos]=f.r;pos=(pos+1)%N;filled=jmin(N,filled+1);
+        });
+        if(got==0){if(++emptyTicks==8)reset();return;}emptyTicks=0;
+        if(filled<N){repaint();return;}
+        double ll=0,rr=0,lr=0;float pk=0;
+        for(int i=0;i<N;++i){
+            int j=(pos+i)%N;float x=left[j],y=right[j];
+            fftL[i]={x*window[i],0};fftR[i]={y*window[i],0};
+            ll+=double(x)*x;rr+=double(y)*y;lr+=double(x)*y;pk=jmax(pk,std::abs(x),std::abs(y));
+        }
+        peak=Decibels::gainToDecibels(pk,-90.f);
+        rms=Decibels::gainToDecibels((float)std::sqrt((ll+rr)/(2*N)),-90.f);
+        correlation=(ll*rr>1e-16)?(float)(lr/std::sqrt(ll*rr)):0;
+        if(mode.getSelectedId()<=2){
+            transform(fftL);transform(fftR);
+            for(int i=0;i<N/2;++i){
+                float magnitude=std::max(std::abs(fftL[i]),std::abs(fftR[i]))*4.f/N;
+                float db=Decibels::gainToDecibels(magnitude,-90.f);
+                spectrum[i]=jmax(db,spectrum[i]-2.5f);
+            }
+            if(mode.getSelectedId()==2){
+                waterfall.moveImageSection(0,1,0,0,W,H-1);
+                for(int x=0;x<W;++x){
+                    float f=20.f*std::pow(jmin(20000.f,rate*.5f)/20.f,float(x)/(W-1));
+                    float v=jlimit(0.f,1.f,(dbAt(f)+90.f)/90.f);
+                    auto c=v<.6f?Colour(0xff070918).interpolatedWith(Colour(0xff2a82b5),v/.6f)
+                               :Colour(0xff2a82b5).interpolatedWith(Colour(0xffffd27a),(v-.6f)/.4f);
+                    waterfall.setPixelAt(x,0,c);
+                }
+            }
+        }
+        repaint();
+    }
+    juce::Label title;
+    juce::ComboBox source,mode;
+    juce::TextButton freeze,clear;
+    juce::Rectangle<int> plot,readout;
+    juce::Image waterfall;
+    std::array<float,N> left{},right{},window{};
+    std::array<float,N/2> spectrum{};
+    std::array<std::complex<float>,N> fftL{},fftR{};
+    uint32_t token=0;
+    int pos=0,filled=0,emptyTicks=0;
+    float rate=48000,peak=-90,rms=-90,correlation=0;
+};
+}
+#endif
