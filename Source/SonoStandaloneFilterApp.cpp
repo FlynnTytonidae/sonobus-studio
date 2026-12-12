@@ -943,6 +943,7 @@ public:
 
 #if JUCE_ANDROID
     void studioBack(){
+        if(PopupMenu::dismissAllActiveMenus())return;
         if(auto* modal=Component::getCurrentlyModalComponent()){
             if(auto* box=dynamic_cast<CallOutBox*>(modal))box->dismiss();
             else modal->exitModalState(0);

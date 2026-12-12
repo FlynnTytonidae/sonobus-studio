@@ -80,8 +80,9 @@ public:
         auto pal=instrumentPalette(wallMode?6:plotTheme);
 
         const auto accent=pal.primary;
-        g.setColour(pal.panel);g.fillRoundedRectangle(getLocalBounds().toFloat(),5);
-        g.setColour(pal.edge.withAlpha(.75f));g.drawRoundedRectangle(getLocalBounds().toFloat().reduced(.5f),5,1);
+        if(wallMode)g.fillAll(Colours::black);
+        else{g.setColour(pal.panel);g.fillRoundedRectangle(getLocalBounds().toFloat(),5);
+        g.setColour(pal.edge.withAlpha(.75f));g.drawRoundedRectangle(getLocalBounds().toFloat().reduced(.5f),5,1);}
         g.setColour(pal.base);g.fillRect(plot);
         auto r=plot.toFloat().reduced(2);
         if(r.getWidth()<60||r.getHeight()<40)return;
@@ -177,7 +178,7 @@ public:
             g.setFont(12.f);g.drawText(filled?String(correlation,2):String("--"),track.toNearestInt(),Justification::centred);
         }
         g.setColour(wallMode?accent.withAlpha(.65f):pal.edge);g.drawRect(plot,1);
-        if(wallMode){g.setColour(accent.withAlpha(.8f));g.setFont(9.f);g.drawFittedText(mode.getText(),plot.reduced(5).removeFromTop(13),Justification::centredLeft,1);return;}
+        if(wallMode){g.setColour(accent.withAlpha(.8f));g.setFont(9.f);g.drawFittedText(mode.getText()+" / "+source.getText(),plot.reduced(3).removeFromTop(11),Justification::centredLeft,1);return;}
         g.setColour(Colours::lightgrey);g.setFont(compact?9.f:11.f);
         String stats="Peak "+String(peak,1)+" dBFS  |  RMS "+String(rms,1)+" dBFS";
         if(compact)stats=String(peak,1)+" / "+String(rms,1)+" dBFS";

@@ -149,7 +149,7 @@ inline void launch(Component& anchor,SonobusAudioProcessor& processor,int target
     auto* proc=&processor;
     ModalComponentManager::getInstance()->cancelAllModalComponents();
     Timer::callAfterDelay(120,[safe,proc,targetId,peerKey]{
-        if(!safe)return;
+        if(!safe || Component::getCurrentlyModalComponent()!=nullptr)return;
         auto panel=std::make_unique<Editor>(*proc);
         panel->chooseTarget(targetId,peerKey);
         panel->setSize(jmax(160,safe->getWidth()-22),jmax(220,safe->getHeight()-48));

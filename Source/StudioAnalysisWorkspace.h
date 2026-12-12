@@ -57,7 +57,7 @@ public:
         const auto pal=Panel::instrumentPalette(6);g.fillAll(Colours::black);
         const int metrics[]={0,1,2,3,4,5,6,7,8};
         const char* labels[]={"RTT","PING","IN","OUT","JITTER~","BUFFER","DROPS/s","RX kbps","TX kbps"};
-        auto b=getLocalBounds();int cols=b.getWidth()>b.getHeight()*1.4f?3:2,rows=(9+cols-1)/cols;
+        auto b=getLocalBounds();int cols=b.getWidth()>=210?3:2,rows=(9+cols-1)/cols;
         int seconds=window.getSelectedId()==1?15:window.getSelectedId()==3?120:60;
         double now=history.empty()?Time::getMillisecondCounterHiRes()/1000.0:history.back().t;
         for(int k=0;k<9;++k){
@@ -242,6 +242,7 @@ public:
             heading.setVisible(false);close.setVisible(false);focus.setVisible(false);options.setVisible(false);layout.setVisible(false);
             for(auto* x:std::initializer_list<Component*>{&theme,&speed,&range,&fill})x->setVisible(false);
             auto bar=r.removeFromTop(23);wall.setButtonText("X");wall.setBounds(bar.removeFromRight(27));
+            auto accent=StudioAppearance::accent(StudioAppearance::active());wall.setColour(TextButton::buttonColourId,Colours::black);wall.setColour(TextButton::buttonOnColourId,Colours::black);wall.setColour(TextButton::textColourOnId,accent);wall.setColour(TextButton::textColourOffId,accent);
             view.setBounds(r);view.setScrollBarsShown(false,false);
             int ww=r.getWidth(),hh=r.getHeight(),count=audioCount();bool net=hasNetwork();
             canvas.setSize(ww,hh);
@@ -262,7 +263,7 @@ public:
             wall.toFront(false);return;
         }
         heading.setVisible(true);close.setVisible(true);focus.setVisible(true);wall.setVisible(true);
-        wall.setButtonText("Wall");view.setScrollBarsShown(true,false);
+        wall.setButtonText("Wall");wall.removeColour(TextButton::buttonColourId);wall.removeColour(TextButton::buttonOnColourId);wall.removeColour(TextButton::textColourOnId);wall.removeColour(TextButton::textColourOffId);view.setScrollBarsShown(true,false);
         for(int i=0;i<6;++i)if(panels[i])panels[i]->setWall(false,i);network.setWall(false);
         auto top=r.removeFromTop(36);
         close.setBounds(top.removeFromRight(58).reduced(2));
