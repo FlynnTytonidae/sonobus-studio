@@ -249,6 +249,7 @@ enum {
 struct SonobusAudioProcessor::RemotePeer {
 #if JUCE_ANDROID
     StudioEQ::Bank studioLocalEQ;
+    const uint64_t studioAnalyzerId=StudioVisualizer::Tap::nextPeerId();
 #endif
     RemotePeer(EndpointState * ep = 0, int id_=0, aoo::isink::pointer oursink_ = 0, aoo::isource::pointer oursource_ = 0) : endpoint(ep), 
         ourId(id_), 
@@ -5607,20 +5608,28 @@ String SonobusAudioProcessor::getStudioPeerEQKey(int index) const {
     const ScopedReadLock sl(mCoreLock);
     if(index<0||index>=mRemotePeers.size())return {};
     auto* r=mRemotePeers.getUnchecked(index);
+    if(!r->endpoint)return {};
     return String(r->ourId)+"|"+String(r->endpoint->ipaddr)+":"+String(r->endpoint->port);
+}
+uint64_t SonobusAudioProcessor::getStudioPeerAnalyzerId(int index,const String& key) const {
+    const ScopedReadLock sl(mCoreLock);
+    if(index<0||index>=mRemotePeers.size())return 0;
+    auto* r=mRemotePeers.getUnchecked(index);
+    if(!r->endpoint||key!=String(r->ourId)+"|"+String(r->endpoint->ipaddr)+":"+String(r->endpoint->port))return 0;
+    return r->studioAnalyzerId;
 }
 bool SonobusAudioProcessor::getStudioPeerEQ(int index,const String& key,StudioEQ::Settings& settings,bool& enabled) const {
     const ScopedReadLock sl(mCoreLock);
     if(index<0||index>=mRemotePeers.size())return false;
     auto* r=mRemotePeers.getUnchecked(index);
-    if(key!=String(r->ourId)+"|"+String(r->endpoint->ipaddr)+":"+String(r->endpoint->port))return false;
+    if(!r->endpoint||key!=String(r->ourId)+"|"+String(r->endpoint->ipaddr)+":"+String(r->endpoint->port))return false;
     settings=r->studioLocalEQ.get();enabled=r->studioLocalEQ.enabled();return true;
 }
 bool SonobusAudioProcessor::setStudioPeerEQ(int index,const String& key,StudioEQ::Settings settings,bool enabled) {
     const ScopedReadLock sl(mCoreLock);
     if(index<0||index>=mRemotePeers.size())return false;
     auto* r=mRemotePeers.getUnchecked(index);
-    if(key!=String(r->ourId)+"|"+String(r->endpoint->ipaddr)+":"+String(r->endpoint->port))return false;
+    if(!r->endpoint||key!=String(r->ourId)+"|"+String(r->endpoint->ipaddr)+":"+String(r->endpoint->port))return false;
     r->studioLocalEQ.set(settings,enabled);return true;
 }
 #endif
@@ -7082,6 +7091,7 @@ void SonobusAudioProcessor::prepareToPlay (double sampleRate, int samplesPerBloc
     studioPhoneEQBuffer.setSize(2,jmax(8192,samplesPerBlock));
     studioPeerEQBuffer.setSize(64,jmax(8192,samplesPerBlock));
     studioMicEQ.reset();studioPhoneEQ.reset();studioReceiveEQ.reset();
+    studioInputVerb.prepare(sampleRate);studioOutputVerb.prepare(sampleRate);
 #endif
 
     if (sendMeterSource.getNumChannels() < realsendchans) {
@@ -7595,6 +7605,7 @@ void SonobusAudioProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer
 #if JUCE_ANDROID
     // Microphone only, before file/metronome/soundboard/phone sources.
     studioMicEQ.process(sendWorkBuffer,numSamples,sendPanChannels,getSampleRate());
+    StudioVisualizer::Tap::instance(6).pushOne(1,sendWorkBuffer,numSamples,getSampleRate(),sendPanChannels);
 #endif
     // MAIN EFFECTS BUS
     bool mainReverbEnabled = mMainReverbEnabled.get();
@@ -7802,8 +7813,14 @@ void SonobusAudioProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer
 
         if (inReverbEnabled != mLastInputReverbEnabled && inReverbEnabled) {
             mInputReverb.reset();
+#if JUCE_ANDROID
+            studioInputVerb.reset();
+#endif
         }
 
+        #if JUCE_ANDROID
+        if(studioInputVerb.enabled())studioInputVerb.process(inputRevBuffer,numSamples);else
+        #endif
         mInputReverb.process((float **)inputRevBuffer.getArrayOfWritePointers(), (float **)inputRevBuffer.getArrayOfWritePointers(), numSamples);
 
         if (inReverbEnabled != mLastInputReverbEnabled ) {
@@ -7839,6 +7856,7 @@ void SonobusAudioProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer
             studioPhoneEQ.process(studioPhoneEQBuffer,numSamples,2,getSampleRate());
             phoneSend=&studioPhoneEQBuffer;
         }
+        StudioVisualizer::Tap::instance(6).pushOne(2,*phoneSend,numSamples,getSampleRate(),2);
         if (!mMainSendMute.get()) phone.sendTo(*phoneSend, sendWorkBuffer, numSamples, sendPanChannels);
     }
 #endif
@@ -8020,6 +8038,8 @@ void SonobusAudioProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer
                 remote->studioLocalEQ.process(studioPeerEQBuffer,numSamples,remote->recvChannels,getSampleRate());
                 localPeerBuffer=&studioPeerEQBuffer;
             }
+            auto& eqTap=StudioVisualizer::Tap::instance(6);
+            if(eqTap.matchesPeer(remote->studioAnalyzerId))eqTap.pushOne(6,*localPeerBuffer,numSamples,getSampleRate(),remote->recvChannels);
 #endif
             for (auto i = 0; i < remote->numChanGroups; ++i)
             {
@@ -8185,6 +8205,9 @@ void SonobusAudioProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer
             mMainReverb->reset();
             mMReverb.reset();
             mZitaReverb.instanceClear();
+#if JUCE_ANDROID
+            studioOutputVerb.reset();
+#endif
         }
 
         /*
@@ -8224,6 +8247,7 @@ void SonobusAudioProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer
 #if JUCE_ANDROID
     studioReceiveEQ.process(tempBuffer,numSamples,totalOutputChannels,getSampleRate());
     StudioVisualizer::Tap::instance().push(4,tempBuffer,numSamples,getSampleRate(),totalOutputChannels);
+    StudioVisualizer::Tap::instance(6).pushOne(4,tempBuffer,numSamples,getSampleRate(),totalOutputChannels);
 #endif
     for (int channel = 0; channel < totalOutputChannels; ++channel) {
 
@@ -8246,6 +8270,9 @@ void SonobusAudioProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer
             mZitaReverb.instanceClear();
         }
         
+        #if JUCE_ANDROID
+        if(studioOutputVerb.enabled())studioOutputVerb.process(mainFxBuffer,numSamples);else
+        #endif
         if (mMainReverbModel.get() == ReverbModelMVerb) {
             if (mainBusOutputChannels > 1) {            
                 mMReverb.process((float **)mainFxBuffer.getArrayOfWritePointers(), (float **)mainFxBuffer.getArrayOfWritePointers(), numSamples);

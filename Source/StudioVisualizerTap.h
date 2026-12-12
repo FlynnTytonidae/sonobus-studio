@@ -11,6 +11,9 @@ class Tap {
 public:
     struct Frame { float l,r,rate; uint32_t token; };
     static Tap& instance(int slot=0){static Tap taps[7];return taps[juce::jlimit(0,6,slot)];}
+    static uint64_t nextPeerId(){static std::atomic<uint64_t> id{1};return id.fetch_add(1);}
+    void selectPeer(uint64_t id){peer.store(id,std::memory_order_release);}
+    bool matchesPeer(uint64_t id)const{return id!=0&&peer.load(std::memory_order_acquire)==id;}
     uint32_t select(int source) {
         auto next=(selection.load(std::memory_order_relaxed)+8u)&~7u;
         next|=(uint32_t)source;
@@ -21,7 +24,7 @@ public:
     // Existing processor taps fan out to independent dashboard slots. Each
     // slot retains a single producer and single consumer with bounded storage.
     void push(int source,const juce::AudioBuffer<float>& b,int n,double rate,int channels) noexcept {
-        for(int i=0;i<7;++i) instance(i).pushOne(source,b,n,rate,channels);
+        for(int i=0;i<6;++i) instance(i).pushOne(source,b,n,rate,channels);
     }
     void pushOne(int source,const juce::AudioBuffer<float>& b,int n,double rate,int channels) noexcept {
         auto token=selection.load(std::memory_order_acquire);
@@ -49,6 +52,7 @@ private:
     static constexpr uint32_t capacity=16384,mask=capacity-1;
     Frame frames[capacity]{};
     std::atomic<uint32_t> write{0},read{0},selection{0};
+    std::atomic<uint64_t> peer{0};
 };
 }
 #endif

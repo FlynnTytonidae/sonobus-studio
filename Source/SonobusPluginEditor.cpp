@@ -6,6 +6,7 @@
 #include "StudioAppearance.h"
 #include "StudioAnalysisWorkspace.h"
 #include "StudioEQEditor.h"
+#include "StudioReverbEditor.h"
 #include "SonobusPluginProcessor.h"
 #include "SonobusPluginEditor.h"
 
@@ -1259,6 +1260,7 @@ SonobusAudioProcessorEditor::SonobusAudioProcessorEditor (SonobusAudioProcessor&
 #if JUCE_ANDROID
     mEffectsContainer->addAndMakeVisible(mStudioReceiveEQButton);
     mStudioReceiveEQButton.onClick=[this]{StudioEQ::launch(mStudioReceiveEQButton,processor,3);};
+    mEffectsContainer->addAndMakeVisible(mStudioOutputVerbButton);mStudioOutputVerbButton.onClick=[this]{StudioReverb::launch(mStudioOutputVerbButton,processor,false);};
 #endif
     mEffectsContainer->addAndMakeVisible(mReverbTitleLabel.get());
     mEffectsContainer->addAndMakeVisible(mReverbEnabledButton.get());
@@ -3007,7 +3009,7 @@ void SonobusAudioProcessorEditor::showEffectsConfig(bool flag)
         const int defWidth = 260; 
         const int defHeight = 154
 #if JUCE_ANDROID
-            + 38
+            + 76
 #endif
             ;
 #else
@@ -3027,6 +3029,7 @@ void SonobusAudioProcessorEditor::showEffectsConfig(bool flag)
         auto fxBounds=mEffectsContainer->getLocalBounds();
 #if JUCE_ANDROID
         mStudioReceiveEQButton.setBounds(fxBounds.removeFromBottom(38).reduced(3));
+        mStudioOutputVerbButton.setBounds(fxBounds.removeFromBottom(38).reduced(3));
 #endif
         effectsBox.performLayout(fxBounds);
 

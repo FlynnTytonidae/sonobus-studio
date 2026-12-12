@@ -218,6 +218,9 @@ protected:
     std::unique_ptr<ConcertinaPanel> effectsConcertina;
 
     std::unique_ptr<ReverbView> reverbView;
+#if JUCE_ANDROID
+    TextButton studioVerbButton {"Studio Reverb / Advanced"};
+#endif
 
 
     FlexBox effectsBox;

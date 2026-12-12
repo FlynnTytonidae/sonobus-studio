@@ -12,7 +12,8 @@ public:
         addAndMakeVisible(target);addAndMakeVisible(presets);addAndMakeVisible(enabled);
         addAndMakeVisible(type);addAndMakeVisible(bandSelect);
         addAndMakeVisible(freq);addAndMakeVisible(gain);addAndMakeVisible(q);
-        addAndMakeVisible(resetButton);
+        addAndMakeVisible(resetButton);addAndMakeVisible(done);done.setButtonText("Close");done.onClick=[this]{if(auto* box=findParentComponentOfClass<CallOutBox>())box->dismiss();};
+        for(int i=0;i<3;++i){controlLabels[i].setText(i==0?"Frequency":i==1?"Gain":"Bandwidth / Q",dontSendNotification);controlLabels[i].setJustificationType(Justification::centred);controlLabels[i].setFont(12.f);addAndMakeVisible(controlLabels[i]);}
         target.setFont(15.f);target.setJustificationType(Justification::centredLeft);target.setMinimumHorizontalScale(.65f);
         const char* pp[]={"Flat","Telephone","High pass 80 Hz","Podcast","Master (gentle)","Bass boost","Vocal clarity","De-ess EQ","Radio","60 Hz hum cut","50 Hz hum cut"};
         for(int i=0;i<11;++i)presets.addItem(pp[i],i+1);
@@ -36,27 +37,30 @@ public:
     void setActive(bool on){
         if(active==on)return;active=on;
         if(on){refreshTarget();load();startTimerHz(20);}
-        else{stopTimer();StudioVisualizer::Tap::instance(6).select(0);}
+        else{stopTimer();StudioVisualizer::Tap::instance(6).select(0);StudioVisualizer::Tap::instance(6).selectPeer(0);}
     }
     void resized()override{
-        auto r=getLocalBounds().reduced(6);auto line=r.removeFromTop(36);
-        target.setBounds(line.removeFromLeft(line.getWidth()/2).reduced(2));presets.setBounds(line.reduced(2));
+        auto r=getLocalBounds().reduced(8);auto line=r.removeFromTop(32);
+        done.setBounds(line.removeFromRight(61).reduced(2));target.setBounds(line.reduced(2));
+        line=r.removeFromTop(36);presets.setBounds(line.reduced(2));
         line=r.removeFromTop(34);enabled.setBounds(line.removeFromLeft(line.getWidth()/2).reduced(2));resetButton.setBounds(line.reduced(2));
-        auto controls=r.removeFromBottom(114);
+        auto controls=r.removeFromBottom(132);
         line=controls.removeFromTop(32);bandSelect.setBounds(line.removeFromLeft(line.getWidth()/3).reduced(2));type.setBounds(line.reduced(2));
-        line=controls.removeFromTop(40);freq.setBounds(line.removeFromLeft(line.getWidth()/3).reduced(2));gain.setBounds(line.removeFromLeft(line.getWidth()/2).reduced(2));q.setBounds(line.reduced(2));
+        line=controls.removeFromTop(19);for(int i=0;i<3;++i)controlLabels[i].setBounds(line.removeFromLeft(line.getWidth()/(3-i)));
+        line=controls.removeFromTop(54);freq.setBounds(line.removeFromLeft(line.getWidth()/3).reduced(2));gain.setBounds(line.removeFromLeft(line.getWidth()/2).reduced(2));q.setBounds(line.reduced(2));
         graph=r.reduced(6);
     }
     void paint(Graphics& g)override{
         auto pal=StudioAppearance::palette(StudioAppearance::active().theme);
-        g.fillAll(pal.base);g.setColour(Colour(0xff090d12));g.fillRect(graph);
+        auto accent=StudioAppearance::accent(StudioAppearance::active());
+        g.fillAll(pal.base.interpolatedWith(pal.panel,.38f));g.setColour(pal.base);g.fillRoundedRectangle(graph.toFloat(),5);g.setColour(pal.edge.withAlpha(.5f));g.drawRoundedRectangle(graph.toFloat(),5,1);
         auto r=area();if(r.getWidth()<20||r.getHeight()<20)return;
         g.setFont(11.f);
         for(float f:{20.f,50.f,100.f,200.f,500.f,1000.f,2000.f,5000.f,10000.f,20000.f}){
-            float x=xAt(f);g.setColour(Colour(0xff273642));g.drawVerticalLine((int)x,r.getY(),r.getBottom());
+            float x=xAt(f);g.setColour(pal.edge.withAlpha(.27f));g.drawVerticalLine((int)x,r.getY(),r.getBottom());
             if(f==20||f==100||f==1000||f==10000||f==20000){g.setColour(Colours::lightgrey);g.drawText(f>=1000?String(int(f/1000))+"k":String(int(f)),Rectangle<float>(x-14,r.getBottom(),28,16),Justification::centred);}
         }
-        for(int db=-24;db<=24;db+=6){float y=yAt(db);g.setColour(Colour(db==0?0xff586b7a:0xff273642));g.drawHorizontalLine((int)y,r.getX(),r.getRight());g.setColour(Colours::lightgrey);g.drawText(String(db),Rectangle<float>(graph.getX(),y-7,28,14),Justification::centredRight);}
+        for(int db=-24;db<=24;db+=6){float y=yAt(db);g.setColour(pal.edge.withAlpha(db==0?.9f:.27f));g.drawHorizontalLine((int)y,r.getX(),r.getRight());g.setColour(Colours::lightgrey);g.drawText(String(db),Rectangle<float>(graph.getX(),y-7,28,14),Justification::centredRight);}
         double sr=p.getSampleRate()>100?p.getSampleRate():48000;
         if(spectrumFilled==fftN){
             Path sp;
@@ -67,17 +71,19 @@ public:
                 if(i==0)sp.startNewSubPath(x,y);else sp.lineTo(x,y);
             }
             sp.lineTo(r.getRight(),r.getBottom());sp.lineTo(r.getX(),r.getBottom());sp.closeSubPath();
-            g.setColour(Colour(0xff469bc2).withAlpha(.22f));g.fillPath(sp);
+            g.setColour(accent.withAlpha(.23f));g.fillPath(sp);
         }
         std::array<Coeff,7> cs;for(int i=0;i<7;++i)cs[i]=coefficients(a[i],sr);
         Path curve;
         for(int i=0;i<(int)r.getWidth();++i){float x=r.getX()+i;double f=jmin((double)fAt(x),sr*.475);double db=0;for(auto& cc:cs)db+=response(cc,f,sr);float y=yAt(jlimit(-24.f,24.f,(float)db));if(i==0)curve.startNewSubPath(x,y);else curve.lineTo(x,y);}
-        auto col=enabled.getToggleState()?Colour(0xff76e3e6):Colour(0xff7b8790);
+        // Individual band response curves, behind the combined response.
+        for(int k=0;k<7;++k){if(a[k].type==Off)continue;Path bp;for(int i=0;i<(int)r.getWidth();++i){float x=r.getX()+i;double f=jmin((double)fAt(x),sr*.475);float y=yAt((float)response(cs[k],f,sr));if(i==0)bp.startNewSubPath(x,y);else bp.lineTo(x,y);}g.setColour(bandColour(k).withAlpha(k==selected?.72f:.28f));g.strokePath(bp,PathStrokeType(k==selected?1.6f:1.f));}
+        auto col=enabled.getToggleState()?accent.brighter(.55f):pal.edge;
         g.setColour(col);g.strokePath(curve,PathStrokeType(2.0f));
         for(int i=0;i<7;++i){auto pt=Point<float>(xAt(a[i].hz),yAt(handleGain(a[i])));auto cc=bandColour(i);g.setColour(cc.withAlpha(a[i].type==Off?.35f:1.f));g.fillEllipse(pt.x-9,pt.y-9,18,18);if(i==selected){g.setColour(Colours::white);g.drawEllipse(pt.x-11,pt.y-11,22,22,1.5f);}g.setColour(Colours::black);g.drawText(String(i+1),Rectangle<float>(pt.x-8,pt.y-8,16,16),Justification::centred);}
         g.setColour(Colours::lightgrey);g.setFont(11.f);
         auto labels=getLocalBounds().reduced(8).removeFromBottom(40);
-        g.drawFittedText("Drag points  |  Frequency / gain / Q  |  12 dB/oct cuts",labels,Justification::centred,2);
+        g.drawFittedText("POST EQ  /  Spectrum −90 to 0 dBFS   |   Curve ±24 dB",labels,Justification::centred,2);
     }
     void mouseDown(const MouseEvent& ev)override{
         if(!available||!area().contains(ev.position))return;
@@ -94,7 +100,7 @@ private:
     float xAt(float f)const{return area().getX()+area().getWidth()*std::log(jlimit(20.f,20000.f,f)/20.f)/std::log(1000.f);}
     float fAt(float x)const{return 20.f*std::pow(1000.f,jlimit(0.f,1.f,(x-area().getX())/jmax(1.f,area().getWidth())));}
     float yAt(float db)const{return area().getY()+area().getHeight()*(24-jlimit(-24.f,24.f,db))/48.f;}
-    static void setupSlider(Slider& s,double lo,double hi,double step,const String& suffix){s.setSliderStyle(Slider::LinearHorizontal);s.setTextBoxStyle(Slider::TextBoxBelow,false,75,17);s.setRange(lo,hi,step);s.setTextValueSuffix(suffix);}
+    static void setupSlider(Slider& s,double lo,double hi,double step,const String& suffix){s.setSliderStyle(Slider::RotaryHorizontalVerticalDrag);s.setTextBoxStyle(Slider::TextBoxBelow,false,75,17);s.setRange(lo,hi,step);s.setTextValueSuffix(suffix);}
     Bank* bank(){switch(targetId){case 1:return &p.studioMicEQ;case 2:return &p.studioPhoneEQ;case 3:return &p.studioReceiveEQ;default:return nullptr;}}
     int findPeer()const{if(targetId!=4||peerKey.isEmpty())return -1;for(int i=0;i<p.getNumberRemotePeers();++i)if(p.getStudioPeerEQKey(i)==peerKey)return i;return -1;}
     void sync(){bandSelect.setSelectedId(selected+1,dontSendNotification);type.setSelectedId(a[selected].type+1,dontSendNotification);freq.setValue(a[selected].hz,dontSendNotification);gain.setValue(a[selected].db,dontSendNotification);q.setValue(a[selected].q,dontSendNotification);gain.setEnabled(available&&hasGain(a[selected]));q.setEnabled(available&&(a[selected].type==Bell||a[selected].type==HighPass||a[selected].type==LowPass||a[selected].type==Notch));repaint();}
@@ -111,12 +117,13 @@ private:
     }
     static constexpr int fftN=2048;
     void selectSpectrum(){
-        int src=targetId==1?1:targetId==2?2:targetId==3?4:0;
+        int src=targetId==1?1:targetId==2?2:targetId==3?4:6;
+        auto& tap=StudioVisualizer::Tap::instance(6);tap.selectPeer(targetId==4?p.getStudioPeerAnalyzerId(findPeer(),peerKey):0);
         token=StudioVisualizer::Tap::instance(6).select(src);
         spectrumPos=spectrumFilled=0;empty=0;spectrum.fill(-90);
     }
     void timerCallback()override{
-        if(++ticks%20==0&&targetId==4)refreshTarget();
+        if(++ticks%20==0&&targetId==4){refreshTarget();StudioVisualizer::Tap::instance(6).selectPeer(p.getStudioPeerAnalyzerId(findPeer(),peerKey));}
         auto got=StudioVisualizer::Tap::instance(6).drain(token,[this](const StudioVisualizer::Tap::Frame& f){
             if(f.rate!=fftRate){fftRate=f.rate;spectrumPos=spectrumFilled=0;}
             samples[spectrumPos]=(std::abs(f.l)>std::abs(f.r)?f.l:f.r);
@@ -133,7 +140,7 @@ private:
     bool active=false;uint32_t token=0;int ticks=0,empty=0,spectrumPos=0,spectrumFilled=0;float fftRate=48000;
     std::array<float,fftN> samples{};std::array<float,fftN/2> spectrum{};std::array<std::complex<float>,fftN> fft{};
     SonobusAudioProcessor& p;const int targetId;const String peerKey;bool available=true;Settings a=flat();
-    Label target;ComboBox presets,type,bandSelect;ToggleButton enabled;TextButton resetButton;Slider freq,gain,q;Rectangle<int> graph;int selected=3;bool dragging=false;
+    Label target;ComboBox presets,type,bandSelect;ToggleButton enabled;TextButton resetButton,done;std::array<Label,3> controlLabels;Slider freq,gain,q;Rectangle<int> graph;int selected=3;bool dragging=false;
 };
 // Close the old mixer callout before opening an editor-owned EQ callout.
 // The deferred callback checks the editor lifetime, not the old FX component.

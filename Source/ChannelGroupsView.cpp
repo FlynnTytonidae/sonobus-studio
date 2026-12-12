@@ -4,6 +4,7 @@
 #include "StudioAppearance.h"
 #include "ChannelGroupsView.h"
 #include "StudioEQEditor.h"
+#include "StudioReverbEditor.h"
 #if JUCE_ANDROID
 #include "StudioPhoneAudio.h"
 #include "juce_core/native/juce_BasicNativeHeaders.h"
@@ -798,6 +799,9 @@ ChannelGroupReverbEffectsView::ChannelGroupReverbEffectsView(SonobusAudioProcess
 
     reverbView =  std::make_unique<ReverbView>(processor, true);
     reverbView->addListener(this);
+#if JUCE_ANDROID
+    addAndMakeVisible(studioVerbButton);studioVerbButton.onClick=[this]{StudioReverb::launch(studioVerbButton,processor,true);};
+#endif
     //reverbSendView->addHeaderListener(this);
 
 
@@ -827,6 +831,9 @@ juce::Rectangle<int> ChannelGroupReverbEffectsView::getMinimumContentBounds() co
     int defHeight = 0;
 
     defHeight = jmax(minrevbounds.getHeight() , 0) + headrevbounds.getHeight() + 8;
+#if JUCE_ANDROID
+    defHeight+=38;
+#endif
 
     return Rectangle<int>(0,0,defWidth,defHeight);
 }
@@ -870,8 +877,11 @@ void ChannelGroupReverbEffectsView::updateLayout()
 }
 
 void ChannelGroupReverbEffectsView::resized()  {
-
-    effectsBox.performLayout(getLocalBounds().reduced(2, 2));
+    auto r=getLocalBounds().reduced(2,2);
+#if JUCE_ANDROID
+    studioVerbButton.setBounds(r.removeFromBottom(38).reduced(2));
+#endif
+    effectsBox.performLayout(r);
 
 }
 

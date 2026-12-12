@@ -17,6 +17,7 @@
 
 #include "EffectParams.h"
 #include "StudioParametricEQ.h"
+#include "StudioReverb.h"
 #include "ChannelGroup.h"
 
 #include "zitaRev.h"
@@ -284,6 +285,8 @@ public:
     bool getStudioPeerEQ(int index,const String& key,StudioEQ::Settings& settings,bool& enabled) const;
     bool setStudioPeerEQ(int index,const String& key,StudioEQ::Settings settings,bool enabled);
     String getStudioPeerEQKey(int index) const;
+    uint64_t getStudioPeerAnalyzerId(int index,const String& key) const;
+    StudioReverb::Engine studioInputVerb,studioOutputVerb;
 #endif
 
     int32_t handleSourceEvents(const aoo_event ** events, int32_t n, int32_t sourceId);
