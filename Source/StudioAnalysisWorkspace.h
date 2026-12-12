@@ -194,7 +194,7 @@ public:
         applyOptions();updatePanels();
         setOpaque(true);setWantsKeyboardFocus(true);
     }
-    ~Workspace()override{destroying=true;for(auto& x:panels)if(x)x->setActive(false);network.setActive(false);view.setViewedComponent(nullptr,false);}
+    ~Workspace()override{destroying=true;eq.setActive(false);if(wall.getToggleState()&&onImmersive)onImmersive(false);for(auto& x:panels)if(x)x->setActive(false);network.setActive(false);view.setViewedComponent(nullptr,false);}
     std::function<void()> onClose;
     std::function<void(bool)> onImmersive;
     void visibilityChanged()override{if(!isVisible()&&wall.getToggleState()){wall.setToggleState(false,juce::dontSendNotification);if(onImmersive)onImmersive(false);}updatePanels();}
@@ -305,9 +305,11 @@ private:
     bool hasNetwork()const{int t=layout.getSelectedId();return t==2||t==3||t==4;}
     void updatePanels(){
         if(destroying||!panels[0])return;
+        bool isEQ=layout.getSelectedId()==6;
+        if(!isEQ)eq.setActive(false);
         for(int i=0;i<4;++i)if(panels[i]){bool show=i<audioCount();panels[i]->setVisible(show);panels[i]->setActive(isShowing()&&show);}
         network.setVisible(hasNetwork());network.setActive(isShowing()&&hasNetwork());
-        bool isEQ=layout.getSelectedId()==6;view.setVisible(!isEQ);eq.setVisible(isEQ);eq.setActive(isShowing()&&isEQ);
+        view.setVisible(!isEQ);eq.setVisible(isEQ);if(isEQ)eq.setActive(isShowing());
     }
     void applyOptions(){
         int hz=speed.getSelectedId()==1?10:speed.getSelectedId()==3?40:25;

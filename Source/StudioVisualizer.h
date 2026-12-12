@@ -115,8 +115,8 @@ public:
                 g.setColour(accent);g.strokePath(path,PathStrokeType(1.6f));
             }else{
                 g.drawImage(waterfall,(int)inner.getX(),(int)inner.getY(),(int)inner.getWidth(),(int)inner.getHeight(),0,0,W,H);
-                g.setColour(Colours::lightgrey);g.drawText("Now",Rectangle<float>(r.getX(),inner.getY(),35,13),Justification::centredRight);
-                g.drawText("Old",Rectangle<float>(r.getX(),inner.getBottom()-13,35,13),Justification::centredRight);
+                g.setColour(Colours::lightgrey);if(!wallMode)g.drawText("Now",Rectangle<float>(r.getX(),inner.getY(),35,13),Justification::centredRight);
+                if(!wallMode)g.drawText("Old",Rectangle<float>(r.getX(),inner.getBottom()-13,35,13),Justification::centredRight);
             }
         } else if(m==3) {
             g.setColour(pal.edge.withAlpha(.45f));
@@ -124,7 +124,11 @@ public:
             g.drawHorizontalLine((int)inner.getY(),inner.getX(),inner.getRight());
             g.drawHorizontalLine((int)inner.getBottom(),inner.getX(),inner.getRight());
             for(int i=0;i<=4;++i)g.drawVerticalLine((int)(inner.getX()+i*inner.getWidth()/4),inner.getY(),inner.getBottom());
-            for(int ch=0;ch<2;++ch){
+            if(wallMode){
+                int width=jmax(1,(int)inner.getWidth());
+                g.setColour(accent.withAlpha(.85f));
+                for(int i=0;i<width;++i){int a=i*N/width,b=jmin(N,jmax(a+1,(i+1)*N/width));float lo=0,hi=0;for(int k=a;k<b;++k){float l=left[(pos+k)%N],r=right[(pos+k)%N];lo=jmin(lo,l,r);hi=jmax(hi,l,r);}float cy=inner.getCentreY(),scale=inner.getHeight()*.48f;g.drawVerticalLine((int)inner.getX()+i,cy-jlimit(-1.f,1.f,hi)*scale,cy-jlimit(-1.f,1.f,lo)*scale);}
+            }else for(int ch=0;ch<2;++ch){
                 Path path;
                 for(int i=0;i<N;++i){
                     auto sample=(ch==0?left:right)[(pos+i)%N];
@@ -135,7 +139,7 @@ public:
                 g.setColour(ch==0?accent:pal.secondary.withAlpha(.8f));g.strokePath(path,PathStrokeType(1.f));
             }
             g.setColour(Colours::lightgrey);
-            g.drawText(String(1000.f*N/rate,1)+" ms  /  L + R",inner.removeFromBottom(14),Justification::centredRight);
+            if(!wallMode)g.drawText(String(1000.f*N/rate,1)+" ms  /  L + R",inner.removeFromBottom(14),Justification::centredRight);
         }else{
             float size=jmin(inner.getWidth(),inner.getHeight());
             auto square=Rectangle<float>(size,size).withCentre(inner.getCentre());

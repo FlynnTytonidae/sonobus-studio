@@ -3,6 +3,7 @@
 #include "StudioParametricEQ.h"
 #include "SonobusPluginProcessor.h"
 #include "StudioAppearance.h"
+#include "StudioVisualizerTap.h"
 #if JUCE_ANDROID
 namespace StudioEQ {
 class Editor final : public Component, private Timer {
@@ -33,7 +34,12 @@ public:
         resetButton.onClick=[this]{a=flat();enabled.setToggleState(false,dontSendNotification);edited();};
         refreshPeers();target.setSelectedId(1,dontSendNotification);load();
     }
-    void setActive(bool on){if(on){refreshPeers();load();startTimer(1000);}else stopTimer();}
+    ~Editor()override{setActive(false);}
+    void setActive(bool on){
+        if(active==on)return;active=on;
+        if(on){refreshPeers();load();startTimerHz(20);}
+        else{stopTimer();StudioVisualizer::Tap::instance().select(0);}
+    }
     void resized()override{
         auto r=getLocalBounds().reduced(6);auto line=r.removeFromTop(36);
         target.setBounds(line.removeFromLeft(line.getWidth()/2).reduced(2));presets.setBounds(line.reduced(2));
@@ -54,6 +60,17 @@ public:
         }
         for(int db=-24;db<=24;db+=6){float y=yAt(db);g.setColour(Colour(db==0?0xff586b7a:0xff273642));g.drawHorizontalLine((int)y,r.getX(),r.getRight());g.setColour(Colours::lightgrey);g.drawText(String(db),Rectangle<float>(graph.getX(),y-7,28,14),Justification::centredRight);}
         double sr=p.getSampleRate()>100?p.getSampleRate():48000;
+        if(spectrumFilled==fftN){
+            Path sp;
+            for(int i=0;i<(int)r.getWidth();++i){
+                float x=r.getX()+i,bin=jlimit(0.f,float(fftN/2-2),fAt(x)*fftN/fftRate);
+                int k=(int)bin;float db=spectrum[k]+(spectrum[k+1]-spectrum[k])*(bin-k);
+                float y=r.getBottom()-r.getHeight()*jlimit(0.f,1.f,(db+90)/90);
+                if(i==0)sp.startNewSubPath(x,y);else sp.lineTo(x,y);
+            }
+            sp.lineTo(r.getRight(),r.getBottom());sp.lineTo(r.getX(),r.getBottom());sp.closeSubPath();
+            g.setColour(Colour(0xff469bc2).withAlpha(.22f));g.fillPath(sp);
+        }
         std::array<Coeff,7> cs;for(int i=0;i<7;++i)cs[i]=coefficients(a[i],sr);
         Path curve;
         for(int i=0;i<(int)r.getWidth();++i){float x=r.getX()+i;double f=jmin((double)fAt(x),sr*.475);double db=0;for(auto& cc:cs)db+=response(cc,f,sr);float y=yAt(jlimit(-24.f,24.f,(float)db));if(i==0)curve.startNewSubPath(x,y);else curve.lineTo(x,y);}
@@ -83,7 +100,7 @@ private:
     Bank* bank(){switch(target.getSelectedId()){case 1:return &p.studioMicEQ;case 2:return &p.studioPhoneEQ;case 3:return &p.studioReceiveEQ;default:return nullptr;}}
     bool peerTarget(Peer& out){int i=target.getSelectedId()-4;if(i<0||i>=(int)peers.size())return false;out=peers[i];return true;}
     void sync(){bandSelect.setSelectedId(selected+1,dontSendNotification);type.setSelectedId(a[selected].type+1,dontSendNotification);freq.setValue(a[selected].hz,dontSendNotification);gain.setValue(a[selected].db,dontSendNotification);q.setValue(a[selected].q,dontSendNotification);gain.setEnabled(hasGain(a[selected]));q.setEnabled(a[selected].type==Bell||a[selected].type==HighPass||a[selected].type==LowPass||a[selected].type==Notch);repaint();}
-    void load(){bool on=false;if(auto* b=bank()){a=b->get();on=b->enabled();}else{Peer peer;if(!peerTarget(peer)||!p.getStudioPeerEQ(peer.index,peer.key,a,on))a=flat();}enabled.setToggleState(on,dontSendNotification);presets.setSelectedId(0,dontSendNotification);sync();}
+    void load(){if(active)selectSpectrum();bool on=false;if(auto* b=bank()){a=b->get();on=b->enabled();}else{Peer peer;if(!peerTarget(peer)||!p.getStudioPeerEQ(peer.index,peer.key,a,on))a=flat();}enabled.setToggleState(on,dontSendNotification);presets.setSelectedId(0,dontSendNotification);sync();}
     void commit(){if(auto* b=bank())b->set(a,enabled.getToggleState());else{Peer peer;if(peerTarget(peer))p.setStudioPeerEQ(peer.index,peer.key,a,enabled.getToggleState());}}
     void edited(){presets.setSelectedId(0,dontSendNotification);sync();commit();}
     void refreshPeers(){
@@ -95,7 +112,29 @@ private:
         int wanted=old>=1&&old<=3?old:1;for(size_t i=0;i<peers.size();++i){target.addItem("Listen: "+(peers[i].name.isEmpty()?String("Peer ")+String((int)i+1):peers[i].name),(int)i+4);if(wasPeer&&prev.key==peers[i].key)wanted=(int)i+4;}
         target.setSelectedId(wanted,dontSendNotification);load();
     }
-    void timerCallback()override{refreshPeers();}
+    static constexpr int fftN=2048;
+    void selectSpectrum(){
+        int id=target.getSelectedId(),src=id==1?1:id==2?2:id==3?4:0;
+        token=StudioVisualizer::Tap::instance().select(src);
+        spectrumPos=spectrumFilled=0;empty=0;spectrum.fill(-90);
+    }
+    void timerCallback()override{
+        if(++ticks%20==0)refreshPeers();
+        auto got=StudioVisualizer::Tap::instance().drain(token,[this](const StudioVisualizer::Tap::Frame& f){
+            if(f.rate!=fftRate){fftRate=f.rate;spectrumPos=spectrumFilled=0;}
+            samples[spectrumPos]=(std::abs(f.l)>std::abs(f.r)?f.l:f.r);
+            spectrumPos=(spectrumPos+1)%fftN;spectrumFilled=jmin(fftN,spectrumFilled+1);
+        });
+        if(got==0){if(++empty==7){spectrumFilled=0;repaint();}return;}empty=0;
+        if(spectrumFilled<fftN)return;
+        for(int i=0;i<fftN;++i)fft[i]={samples[(spectrumPos+i)%fftN]*(.5f-.5f*std::cos(2.f*MathConstants<float>::pi*i/(fftN-1))),0};
+        for(int i=1,j=0;i<fftN;++i){int bit=fftN>>1;for(;j&bit;bit>>=1)j^=bit;j^=bit;if(i<j)std::swap(fft[i],fft[j]);}
+        for(int len=2;len<=fftN;len*=2){auto step=std::polar(1.f,-2.f*MathConstants<float>::pi/len);for(int i=0;i<fftN;i+=len){std::complex<float> z(1,0);for(int j=0;j<len/2;++j){auto u=fft[i+j],v=fft[i+j+len/2]*z;fft[i+j]=u+v;fft[i+j+len/2]=u-v;z*=step;}}}
+        for(int i=0;i<fftN/2;++i)spectrum[i]=jmax(spectrum[i]-3.f,Decibels::gainToDecibels(std::abs(fft[i])*4.f/fftN,-90.f));
+        repaint();
+    }
+    bool active=false;uint32_t token=0;int ticks=0,empty=0,spectrumPos=0,spectrumFilled=0;float fftRate=48000;
+    std::array<float,fftN> samples{};std::array<float,fftN/2> spectrum{};std::array<std::complex<float>,fftN> fft{};
     SonobusAudioProcessor& p;Settings a=flat();std::vector<Peer> peers;
     ComboBox target,presets,type,bandSelect;ToggleButton enabled;TextButton resetButton;Slider freq,gain,q;Rectangle<int> graph;int selected=3;bool dragging=false;
 };
