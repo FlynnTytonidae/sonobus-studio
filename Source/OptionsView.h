@@ -139,7 +139,6 @@ protected:
 #if JUCE_ANDROID
     std::unique_ptr<TextButton> mStudioAndroidSettings;
     std::unique_ptr<TextButton> mStudioAppearance;
-    std::unique_ptr<TextButton> mStudioVisualizer;
 #endif
     std::unique_ptr<TextButton> mOptionsSavePluginDefaultButton;
     std::unique_ptr<TextButton> mOptionsResetPluginDefaultButton;

@@ -2,7 +2,6 @@
 // Copyright (C) 2021 Jesse Chappell
 
 #include "StudioAppearance.h"
-#include "StudioVisualizer.h"
 #include "OptionsView.h"
 
 #if JUCE_ANDROID
@@ -415,19 +414,6 @@ OptionsView::OptionsView(SonobusAudioProcessor& proc, std::function<AudioDeviceM
     mOptionsDisableShortcutButton = std::make_unique<ToggleButton>(TRANS("Disable keyboard shortcuts"));
     mOptionsDisableShortcutButton->addListener(this);
 #if JUCE_ANDROID
-    mStudioVisualizer = std::make_unique<TextButton>("Audio visualizers");
-    mStudioVisualizer->setLookAndFeel(&smallLNF);
-    mStudioVisualizer->onClick = [this] {
-        Component* parent = findParentComponentOfClass<AudioProcessorEditor>();
-        if(!parent) parent=getTopLevelComponent();
-        if(!parent) return;
-        auto panel=std::make_unique<StudioVisualizer::Panel>();
-        panel->setSize(jmax(180,jmin(560,parent->getWidth()-24)),
-                       jmax(170,jmin(430,parent->getHeight()-36)));
-        auto bounds=parent->getLocalArea(nullptr,mStudioVisualizer->getScreenBounds());
-        auto& box=CallOutBox::launchAsynchronously(std::move(panel),bounds,parent,false);
-        box.setDismissalMouseClicksAreAlwaysConsumed(true);
-    };
     mStudioAppearance = std::make_unique<TextButton>("Studio appearance");
     mStudioAppearance->setLookAndFeel(&smallLNF);
     mStudioAppearance->onClick = [this] {
@@ -587,7 +573,6 @@ OptionsView::OptionsView(SonobusAudioProcessor& proc, std::function<AudioDeviceM
 #if JUCE_ANDROID
     mOptionsComponent->addAndMakeVisible(mStudioAndroidSettings.get());
     mOptionsComponent->addAndMakeVisible(mStudioAppearance.get());
-    mOptionsComponent->addAndMakeVisible(mStudioVisualizer.get());
 #endif
 
 
@@ -1009,7 +994,6 @@ void OptionsView::updateLayout()
     optionsBox.items.add(FlexItem(100, 15, *mVersionLabel).withMargin(2).withFlex(0));
 #if JUCE_ANDROID
     optionsBox.items.add(FlexItem(100, minitemheight, *mStudioAppearance).withMargin(4).withFlex(0));
-    optionsBox.items.add(FlexItem(100, minitemheight, *mStudioVisualizer).withMargin(4).withFlex(0));
     optionsBox.items.add(FlexItem(100, minitemheight, *mStudioAndroidSettings).withMargin(4).withFlex(0));
 #endif
     optionsBox.items.add(FlexItem(4, 4));

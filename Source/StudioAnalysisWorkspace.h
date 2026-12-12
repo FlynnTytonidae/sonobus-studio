@@ -1,0 +1,251 @@
+// SPDX-License-Identifier: GPLv3-or-later
+#pragma once
+#include "StudioVisualizer.h"
+#include "SonobusPluginProcessor.h"
+#if JUCE_ANDROID
+#include <deque>
+#include <limits>
+namespace StudioVisualizer {
+class NetworkPanel final : public juce::Component, private juce::Timer {
+    using String=juce::String;
+    struct Sample {
+        double t=0;
+        std::array<float,9> v{};
+        bool valid=false;
+    };
+    struct Peer {String name,key;int index=0;};
+public:
+    explicit NetworkPanel(SonobusAudioProcessor& p):processor(p) {
+        using namespace juce;
+        title.setText("NETWORK / LATENCY",dontSendNotification);title.setFont(13.f);
+        addAndMakeVisible(title);addAndMakeVisible(peer);addAndMakeVisible(metric);
+        addAndMakeVisible(window);addAndMakeVisible(interval);
+        const char* names[]={"Audio RTT","Network ping","Incoming audio","Outgoing audio","Jitter estimate","Receive buffer","Dropped / sec","Receive kbps","Send kbps"};
+        for(int i=0;i<9;++i)metric.addItem(names[i],i+1);
+        metric.setSelectedId(1,dontSendNotification);
+        window.addItem("15 sec",1);window.addItem("60 sec",2);window.addItem("120 sec",3);window.setSelectedId(2,dontSendNotification);
+        interval.addItem("250 ms",1);interval.addItem("500 ms",2);interval.addItem("1 second",3);interval.setSelectedId(2,dontSendNotification);
+        freeze.setButtonText("Freeze");freeze.setClickingTogglesState(true);addAndMakeVisible(freeze);
+        clear.setButtonText("Clear");addAndMakeVisible(clear);
+        metric.onChange=[this]{repaint();};window.onChange=[this]{repaint();};
+        interval.onChange=[this]{if(active)startTimer(period());};
+        peer.onChange=[this]{int i=peer.getSelectedId()-1;if(i>=0&&i<(int)peers.size())selected=peers[i].key;reset();};
+        clear.onClick=[this]{reset();};
+        freeze.onClick=[this]{baseline=false;};
+    }
+    ~NetworkPanel()override{stopTimer();}
+    void setActive(bool b){if(active==b)return;active=b;baseline=false;if(b){refreshPeers();startTimer(period());}else stopTimer();}
+    void setTheme(int t){theme=t;repaint();}
+    void resized()override{
+        auto r=getLocalBounds().reduced(7);
+        title.setBounds(r.removeFromTop(22));
+        auto line=r.removeFromTop(32);peer.setBounds(line.removeFromLeft(line.getWidth()/2).reduced(2));metric.setBounds(line.reduced(2));
+        line=r.removeFromTop(30);window.setBounds(line.removeFromLeft(line.getWidth()/2).reduced(2));interval.setBounds(line.reduced(2));
+        line=r.removeFromBottom(30);freeze.setBounds(line.removeFromLeft(line.getWidth()/2).reduced(2));clear.setBounds(line.reduced(2));
+        summary=r.removeFromBottom(75);plot=r.reduced(2);
+    }
+    void paint(juce::Graphics& g)override{
+        using namespace juce;
+        auto pal=Panel::instrumentPalette(theme);
+        g.setColour(pal.panel);g.fillRoundedRectangle(getLocalBounds().toFloat(),5);
+        g.setColour(pal.edge);g.drawRoundedRectangle(getLocalBounds().toFloat().reduced(.5f),5,1);
+        g.setColour(pal.base);g.fillRect(plot);
+        auto r=plot.toFloat().reduced(5);r.removeFromLeft(34);r.removeFromBottom(14);
+        if(r.getWidth()<12||r.getHeight()<12)return;
+        int m=jlimit(0,8,metric.getSelectedId()-1);
+        int secs=window.getSelectedId()==1?15:window.getSelectedId()==3?120:60;
+        double now=history.empty()?Time::getMillisecondCounterHiRes()/1000.0:history.back().t;
+        float lo=std::numeric_limits<float>::infinity(),hi=0,total=0;int count=0;
+        for(auto& x:history)if(x.t>=now-secs && x.valid && std::isfinite(x.v[m]) && x.v[m]>=0){
+            lo=jmin(lo,x.v[m]);hi=jmax(hi,x.v[m]);total+=x.v[m];++count;
+        }
+        float axis=jmax(m>=7?64.f:m==6?1.f:10.f,hi*1.2f);
+        g.setFont(10.f);
+        for(int i=0;i<=4;++i){
+            float y=r.getBottom()-i*r.getHeight()/4;
+            g.setColour(pal.edge.withAlpha(.35f));g.drawHorizontalLine((int)y,r.getX(),r.getRight());
+            g.setColour(Colours::lightgrey);g.drawText(String(axis*i/4,axis<10?1:0),Rectangle<float>(plot.getX(),y-6,33,12),Justification::centredRight);
+        }
+        for(int i=0;i<=3;++i){
+            float x=r.getX()+i*r.getWidth()/3;
+            g.setColour(pal.edge.withAlpha(.35f));g.drawVerticalLine((int)x,r.getY(),r.getBottom());
+        }
+        g.setColour(Colours::lightgrey);g.drawText("-"+String(secs)+"s",Rectangle<float>(r.getX(),r.getBottom(),45,14),Justification::centredLeft);
+        g.drawText("now",Rectangle<float>(r.getRight()-35,r.getBottom(),35,14),Justification::centredRight);
+        Path path;bool started=false;
+        for(auto& x:history){
+            if(x.t<now-secs)continue;
+            if(!x.valid||!std::isfinite(x.v[m])||x.v[m]<0){started=false;continue;}
+            float xx=r.getRight()-float((now-x.t)/secs)*r.getWidth(),yy=r.getBottom()-jlimit(0.f,1.f,x.v[m]/axis)*r.getHeight();
+            if(!started){path.startNewSubPath(xx,yy);started=true;}else path.lineTo(xx,yy);
+        }
+        g.setColour(pal.primary);g.strokePath(path,PathStrokeType(1.7f));
+        if(!count){g.setColour(Colours::lightgrey);g.drawFittedText("No peer data yet",plot,Justification::centred,1);}
+        auto s=summary;
+        g.setColour(Colours::lightgrey);g.setFont(11.f);
+        const String unit=m>=7?" kbps":m==6?" /s":" ms";
+        auto fmt=[&](float n){return n>=0 && std::isfinite(n)?String(n,1):String("--");};
+        String stats=count?"Min "+fmt(lo)+"  Avg "+fmt(total/count)+"  Max "+fmt(hi)+unit:"Min --  Avg --  Max --";
+        g.drawFittedText(stats,s.removeFromTop(17),Justification::centred,1);
+        if(history.empty()||!history.back().valid)return;
+        auto v=history.back().v;
+        g.drawFittedText("Ping "+fmt(v[1])+"  |  Audio RTT "+fmt(v[0])+" ms",s.removeFromTop(16),Justification::centred,1);
+        g.drawFittedText("In "+fmt(v[2])+"  Out "+fmt(v[3])+"  Jitter ~"+fmt(v[4])+"  Buf "+fmt(v[5])+" ms",s.removeFromTop(16),Justification::centred,1);
+        g.drawFittedText("Rx "+fmt(v[7])+"  Tx "+fmt(v[8])+" kbps  |  Drops "+fmt(v[6])+"/s",s.removeFromTop(16),Justification::centred,1);
+        g.setColour(pal.primary);g.drawFittedText(status,s,Justification::centred,1);
+    }
+private:
+    int period()const{return interval.getSelectedId()==1?250:interval.getSelectedId()==3?1000:500;}
+    void reset(){history.clear();baseline=false;status.clear();repaint();}
+    void refreshPeers(){
+        using namespace juce;
+        std::vector<Peer> next;
+        for(int i=0,n=processor.getNumberRemotePeers();i<n;++i){
+            if(!processor.getRemotePeerConnected(i))continue;
+            String host;int port=0;
+            if(!processor.getRemotePeerAddressInfo(i,host,port))continue;
+            auto name=processor.getRemotePeerUserName(i);
+            if(name.isEmpty())name=host+":"+String(port);
+            next.push_back({name,name+"|"+host+":"+String(port),i});
+        }
+        bool changed=next.size()!=peers.size();
+        if(!changed)for(size_t i=0;i<next.size();++i)if(next[i].key!=peers[i].key){changed=true;break;}
+        peers=std::move(next);
+        if(!changed)return;
+        peer.clear(dontSendNotification);
+        int wanted=-1;
+        for(size_t i=0;i<peers.size();++i){peer.addItem(peers[i].name,(int)i+1);if(peers[i].key==selected)wanted=(int)i;}
+        if(wanted<0){selected=peers.empty()?String():peers[0].key;wanted=peers.empty()?-1:0;reset();}
+        peer.setSelectedId(wanted+1,dontSendNotification);
+        peer.setTextWhenNothingSelected("No connected peers");
+    }
+    void timerCallback()override{
+        using namespace juce;
+        if(freeze.getToggleState())return;
+        refreshPeers();int index=-1;
+        for(auto& p:peers)if(p.key==selected){index=p.index;break;}
+        if(index<0){if(!history.empty())reset();return;}
+        SonobusAudioProcessor::LatencyInfo lat;
+        if(!processor.getRemotePeerLatencyInfo(index,lat))return;
+        auto now=Time::getMillisecondCounterHiRes()/1000.0;
+        auto rx=processor.getRemotePeerBytesReceived(index),tx=processor.getRemotePeerBytesSent(index),drop=processor.getRemotePeerPacketsDropped(index);
+        auto dt=now-lastTime;
+        Sample s;s.t=now;s.valid=true;s.v.fill(-1);
+        s.v[1]=lat.pingMs;s.v[4]=lat.jitterMs;s.v[5]=processor.getRemotePeerBufferTime(index);
+        if(!lat.legacy||lat.isreal){s.v[0]=lat.totalRoundtripMs;s.v[2]=lat.incomingMs;s.v[3]=lat.outgoingMs;}
+        if(baseline&&dt>0&&dt<5){
+            if(drop>=lastDrop)s.v[6]=float((drop-lastDrop)/dt);
+            if(rx>=lastRx)s.v[7]=float((rx-lastRx)*8.0/(1000.0*dt));
+            if(tx>=lastTx)s.v[8]=float((tx-lastTx)*8.0/(1000.0*dt));
+        }
+        lastRx=rx;lastTx=tx;lastDrop=drop;lastTime=now;baseline=true;
+        status=lat.legacy?(lat.isreal?(lat.estimated?"Legacy / estimated":"Legacy RTT test"):"Legacy / audio RTT unavailable"):"Audio delays calculated; jitter estimated";
+        history.push_back(s);
+        while(!history.empty()&&(history.size()>600||history.front().t<now-125))history.pop_front();
+        repaint();
+    }
+    SonobusAudioProcessor& processor;
+    juce::Label title;juce::ComboBox peer,metric,window,interval;juce::TextButton freeze,clear;
+    juce::Rectangle<int> plot,summary;
+    std::vector<Peer> peers;std::deque<Sample> history;String selected,status;
+    bool active=false,baseline=false;int theme=1;
+    int64_t lastRx=0,lastTx=0,lastDrop=0;double lastTime=0;
+};
+
+class Workspace final : public juce::Component {
+public:
+    explicit Workspace(SonobusAudioProcessor& p):network(p) {
+        using namespace juce;
+        heading.setText("STUDIO  /  ANALYSIS",dontSendNotification);heading.setFont(18.f);addAndMakeVisible(heading);
+        close.setButtonText("Mixer");close.onClick=[this]{if(onClose)onClose();};addAndMakeVisible(close);
+        options.setButtonText("Options");options.setClickingTogglesState(true);options.onClick=[this]{resized();};addAndMakeVisible(options);
+        focus.setButtonText("Focus");focus.setClickingTogglesState(true);focus.onClick=[this]{resized();};addAndMakeVisible(focus);
+        const char* layouts[]={"Audio monitor","Network monitor","Dashboard: 2 + network","Dashboard: 4 + network","Dashboard: 4 audio"};
+        for(int i=0;i<5;++i)layout.addItem(layouts[i],i+1);
+        layout.setSelectedId(1,dontSendNotification);addAndMakeVisible(layout);
+        const char* themes[]={"App theme","CRT green","Amber scope","Digital blue","Monochrome"};
+        for(int i=0;i<5;++i)theme.addItem(themes[i],i+1);
+        theme.setSelectedId(1,dontSendNotification);addChildComponent(theme);
+        speed.addItem("10 FPS",1);speed.addItem("25 FPS",2);speed.addItem("40 FPS",3);speed.setSelectedId(2,dontSendNotification);addChildComponent(speed);
+        range.addItem("-60 dB",1);range.addItem("-90 dB",2);range.addItem("-120 dB",3);range.setSelectedId(2,dontSendNotification);addChildComponent(range);
+        fill.setButtonText("Fill FFT");fill.setToggleState(true,dontSendNotification);addChildComponent(fill);
+        auto configure=[this]{applyOptions();};
+        theme.onChange=configure;speed.onChange=configure;range.onChange=configure;fill.onClick=configure;
+        view.setViewedComponent(&canvas,false);view.setScrollBarsShown(true,false);addAndMakeVisible(view);
+        for(int i=0;i<4;++i){panels[i]=std::make_unique<Panel>(i,i+1);canvas.addChildComponent(panels[i].get());}
+        canvas.addChildComponent(network);
+        layout.onChange=[this]{updatePanels();view.setViewPosition(0,0);resized();};
+        applyOptions();updatePanels();
+        setOpaque(true);setWantsKeyboardFocus(true);
+    }
+    ~Workspace()override{for(auto& x:panels)x->setActive(false);network.setActive(false);view.setViewedComponent(nullptr,false);}
+    std::function<void()> onClose;
+    void visibilityChanged()override{updatePanels();}
+    void parentHierarchyChanged()override{updatePanels();}
+    bool keyPressed(const juce::KeyPress& key)override{
+        if(key==juce::KeyPress::escapeKey){if(onClose)onClose();return true;}return false;
+    }
+    void paint(juce::Graphics& g)override{
+        auto pal=Panel::instrumentPalette(theme.getSelectedId());
+        g.fillAll(pal.base);
+    }
+    void resized()override{
+        using namespace juce;
+        auto r=getLocalBounds().reduced(6);
+        auto top=r.removeFromTop(36);
+        close.setBounds(top.removeFromRight(58).reduced(2));
+        focus.setBounds(top.removeFromRight(54).reduced(2));
+        heading.setBounds(top.reduced(3));
+        bool normal=!focus.getToggleState();
+        layout.setVisible(normal);options.setVisible(normal);
+        if(normal){
+            auto row=r.removeFromTop(34);
+            options.setBounds(row.removeFromRight(74).reduced(2));layout.setBounds(row.reduced(2));
+        }
+        bool show=normal&&options.getToggleState();
+        for(auto* x:std::initializer_list<Component*>{&theme,&speed,&range,&fill})x->setVisible(show);
+        if(show){
+            auto row=r.removeFromTop(34);theme.setBounds(row.removeFromLeft(row.getWidth()/2).reduced(2));speed.setBounds(row.reduced(2));
+            row=r.removeFromTop(32);range.setBounds(row.removeFromLeft(row.getWidth()/2).reduced(2));fill.setBounds(row.reduced(2));
+        }
+        view.setBounds(r);
+        int type=layout.getSelectedId(),count=audioCount(),w=jmax(100,view.getWidth()-view.getScrollBarThickness());
+        bool net=hasNetwork();
+        int cols=(w>=600&&count>=2)?2:1;
+        int rows=(count+cols-1)/cols;
+        int audioMin=(cols==2?240:235),netMin=290;
+        int available=view.getHeight();
+        int totalMin=rows*audioMin+(net?netMin:0);
+        int extra=jmax(0,available-totalMin);
+        int audioH=rows?audioMin+extra/(rows+(net?1:0)):0;
+        int networkH=net?jmax(netMin,available-rows*audioH):0;
+        if(type==1)audioH=jmax(audioMin,available);
+        canvas.setSize(w,rows*audioH+networkH);
+        for(int i=0;i<count;++i){
+            int col=i%cols,row=i/cols;
+            panels[i]->setBounds(juce::Rectangle<int>(col*w/cols,row*audioH,w/cols,audioH).reduced(3));
+        }
+        if(net)network.setBounds(juce::Rectangle<int>(0,rows*audioH,w,networkH).reduced(3));
+    }
+private:
+    int audioCount()const{int t=layout.getSelectedId();return t==1?1:t==2?0:t==3?2:4;}
+    bool hasNetwork()const{int t=layout.getSelectedId();return t==2||t==3||t==4;}
+    void updatePanels(){
+        if(!panels[0])return;
+        for(int i=0;i<4;++i)if(panels[i]){bool show=i<audioCount();panels[i]->setVisible(show);panels[i]->setActive(isShowing()&&show);}
+        network.setVisible(hasNetwork());network.setActive(isShowing()&&hasNetwork());
+    }
+    void applyOptions(){
+        int hz=speed.getSelectedId()==1?10:speed.getSelectedId()==3?40:25;
+        int db=range.getSelectedId()==1?-60:range.getSelectedId()==3?-120:-90;
+        for(auto& p:panels)if(p)p->configure(theme.getSelectedId(),hz,db,fill.getToggleState());
+        network.setTheme(theme.getSelectedId());repaint();
+    }
+    juce::Label heading;
+    juce::TextButton close,options,focus;juce::ComboBox layout,theme,speed,range;juce::ToggleButton fill;
+    juce::Component canvas;juce::Viewport view;
+    std::array<std::unique_ptr<Panel>,4> panels;
+    NetworkPanel network;
+};
+}
+#endif

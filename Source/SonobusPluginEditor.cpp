@@ -4,6 +4,7 @@
 
 
 #include "StudioAppearance.h"
+#include "StudioAnalysisWorkspace.h"
 #include "SonobusPluginProcessor.h"
 #include "SonobusPluginEditor.h"
 
@@ -784,6 +785,30 @@ SonobusAudioProcessorEditor::SonobusAudioProcessorEditor (SonobusAudioProcessor&
     mSettingsButton->addListener(this);
     mSettingsButton->setAlpha(0.7);
     mSettingsButton->addMouseListener(this, false);
+#if JUCE_ANDROID
+    mStudioAnalysisButton=std::make_unique<SonoDrawableButton>("analysis",DrawableButton::ImageOnButtonBackground);
+    DrawablePath analysisIcon;
+    Path signal;
+    signal.startNewSubPath(1,13);signal.lineTo(5,13);signal.lineTo(8,5);
+    signal.lineTo(12,21);signal.lineTo(16,3);signal.lineTo(20,13);signal.lineTo(24,13);
+    analysisIcon.setPath(signal);analysisIcon.setFill(Colours::transparentBlack);
+    analysisIcon.setStrokeFill(Colour(0xffdddddd));analysisIcon.setStrokeThickness(1.8f);
+    mStudioAnalysisButton->setImages(&analysisIcon);
+    mStudioAnalysisButton->setTitle("Studio analysis");
+    mStudioAnalysisButton->setTooltip("Audio visualizers and network latency");
+    mStudioAnalysisButton->onClick=[this] {
+        if(!mStudioAnalysis) {
+            auto workspace=std::make_unique<StudioVisualizer::Workspace>(processor);
+            workspace->onClose=[this] {if(mStudioAnalysis)mStudioAnalysis->setVisible(false);};
+            mStudioAnalysis=std::move(workspace);
+            addChildComponent(mStudioAnalysis.get());
+            mStudioAnalysis->setAlwaysOnTop(true);
+        }
+        mStudioAnalysis->setBounds(getLocalBounds());
+        mStudioAnalysis->setVisible(true);
+        mStudioAnalysis->toFront(true);
+    };
+#endif
 
     mMainLinkButton = std::make_unique<SonoDrawableButton>("link",  DrawableButton::ButtonStyle::ImageOnButtonBackground);
     mMainLinkButton->setTitle(TRANS("Group Action Menu"));
@@ -1184,6 +1209,9 @@ SonobusAudioProcessorEditor::SonobusAudioProcessorEditor (SonobusAudioProcessor&
 
     mTopLevelContainer->addAndMakeVisible(mPatchbayButton.get());
     mTopLevelContainer->addAndMakeVisible (mSettingsButton.get());
+#if JUCE_ANDROID
+    mTopLevelContainer->addAndMakeVisible(mStudioAnalysisButton.get());
+#endif
     mTopLevelContainer->addAndMakeVisible(mConnectButton.get());
     mTopLevelContainer->addChildComponent(mAltConnectButton.get());
     mTopLevelContainer->addChildComponent(mVideoButton.get());
@@ -1389,6 +1417,9 @@ SonobusAudioProcessorEditor::SonobusAudioProcessorEditor (SonobusAudioProcessor&
 
 SonobusAudioProcessorEditor::~SonobusAudioProcessorEditor()
 {
+#if JUCE_ANDROID
+    mStudioAnalysis.reset();
+#endif
     if (menuBarModel) {
         menuBarModel->setApplicationCommandManagerToWatch(nullptr);
 #if JUCE_MAC
@@ -4445,6 +4476,9 @@ void SonobusAudioProcessorEditor::resized()
     // subcomponents in your editor..
 
     Component::resized();
+#if JUCE_ANDROID
+    if(mStudioAnalysis)mStudioAnalysis->setBounds(getLocalBounds());
+#endif
  
 #if JUCE_IOS || JUCE_ANDROID
     int narrowthresh = 480; //520;
@@ -4821,7 +4855,12 @@ void SonobusAudioProcessorEditor::updateLayout()
     titleBox.flexDirection = FlexBox::Direction::row;
     titleBox.items.add(FlexItem(2, 20).withMargin(1).withFlex(0));
     titleBox.items.add(FlexItem(minitemheight - 8, minitemheight - 12, *mSettingsButton).withMargin(1).withMaxWidth(44).withFlex(0));
+#if JUCE_ANDROID
+    titleBox.items.add(FlexItem(78, 20, *mTitleLabel).withMargin(1).withFlex(0));
+    titleBox.items.add(FlexItem(34,minitemheight-5,*mStudioAnalysisButton).withMargin(1).withFlex(0));
+#else
     titleBox.items.add(FlexItem(86, 20, *mTitleLabel).withMargin(1).withFlex(0));
+#endif
     if (iaaConnected) {
         titleBox.items.add(FlexItem(4, 4).withMargin(1).withFlex(0.0));
         titleBox.items.add(FlexItem(minitemheight, minitemheight, *mIAAHostButton).withMargin(0).withFlex(0));

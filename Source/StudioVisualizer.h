@@ -9,30 +9,50 @@ namespace StudioVisualizer {
 class Panel final : public juce::Component, private juce::Timer {
     static constexpr int N=2048, W=128,H=96;
 public:
-    Panel(): waterfall(juce::Image::RGB,W,H,true) {
+    Panel(int slotIndex=0,int initialMode=1): waterfall(juce::Image::RGB,W,H,true),slot(slotIndex) {
         using namespace juce;
-        title.setText("Audio visualizers",dontSendNotification);
-        title.setFont(18.0f);addAndMakeVisible(title);
+        title.setText("SIGNAL / "+String(slot+1),dontSendNotification);
+        title.setFont(13.0f);addAndMakeVisible(title);
         const char* sources[]={"Microphone (post FX)","Phone audio","Outgoing mix","Incoming mix","Final output"};
         for(int i=0;i<5;++i)source.addItem(sources[i],i+1);
         const char* modes[]={"Spectrum","Spectrogram","Waveform","Stereo vectorscope"};
         for(int i=0;i<4;++i)mode.addItem(modes[i],i+1);
-        source.setSelectedId(3,dontSendNotification);mode.setSelectedId(1,dontSendNotification);
+        source.setSelectedId(3,dontSendNotification);mode.setSelectedId(initialMode,dontSendNotification);
         addAndMakeVisible(source);addAndMakeVisible(mode);
         freeze.setButtonText("Freeze");freeze.setClickingTogglesState(true);addAndMakeVisible(freeze);
         clear.setButtonText("Clear");addAndMakeVisible(clear);
-        source.onChange=[this]{token=Tap::instance().select(freeze.getToggleState()?0:source.getSelectedId());reset();};
-        mode.onChange=[this]{repaint();};
+        source.onChange=[this]{token=Tap::instance(slot).select(active && !freeze.getToggleState()?source.getSelectedId():0);reset();};
+        mode.onChange=[this]{reset();};
         clear.onClick=[this]{reset();};
         freeze.onClick=[this]{
-            token=Tap::instance().select(freeze.getToggleState()?0:source.getSelectedId());
+            token=Tap::instance(slot).select(active && !freeze.getToggleState()?source.getSelectedId():0);
             if(!freeze.getToggleState()) {filled=0;pos=0;}
         };
-        token=Tap::instance().select(3);
+        token=0;
         for(int i=0;i<N;++i)window[i]=0.5f-0.5f*std::cos(2.0f*MathConstants<float>::pi*i/(N-1));
-        reset();startTimerHz(25);
+        reset();
     }
-    ~Panel() override {stopTimer();Tap::instance().select(0);}
+    ~Panel() override {setActive(false);}
+    void setActive(bool on) {
+        if(active==on)return;
+        active=on;
+        token=Tap::instance(slot).select(on && !freeze.getToggleState()?source.getSelectedId():0);
+        if(on){if(!freeze.getToggleState())reset();startTimerHz(refresh);}else stopTimer();
+    }
+    void configure(int theme,int hz,int range,bool fill) {
+        bool changed=theme!=plotTheme || range!=floorDb;
+        plotTheme=theme;refresh=hz;floorDb=range;filledCurve=fill;
+        if(changed) {spectrum.fill(-120);waterfall.clear(waterfall.getBounds(),juce::Colours::black);}
+        if(active)startTimerHz(refresh);repaint();
+    }
+    static StudioAppearance::Palette instrumentPalette(int id) {
+        using juce::Colour;
+        if(id==2)return {Colour(0xff07120b),Colour(0xff122219),Colour(0xff416a47),Colour(0xff83f08b),Colour(0xffc9e887)};
+        if(id==3)return {Colour(0xff140e08),Colour(0xff292016),Colour(0xff6f5536),Colour(0xffffc16c),Colour(0xffe6e0b7)};
+        if(id==4)return {Colour(0xff070c16),Colour(0xff182336),Colour(0xff465e80),Colour(0xff64c8ff),Colour(0xffd08ef6)};
+        if(id==5)return {Colour(0xff090909),Colour(0xff202020),Colour(0xff686868),Colour(0xffeeeeee),Colour(0xffaaaaaa)};
+        auto p=StudioAppearance::palette(StudioAppearance::active().theme);p.primary=StudioAppearance::accent(StudioAppearance::active());return p;
+    }
     void resized() override {
         auto r=getLocalBounds().reduced(7);
         title.setBounds(r.removeFromTop(26));
@@ -47,8 +67,10 @@ public:
     }
     void paint(juce::Graphics& g) override {
         using namespace juce;
-        const auto accent=StudioAppearance::accent(StudioAppearance::active());
-        const auto pal=StudioAppearance::palette(StudioAppearance::active().theme);
+        auto pal=instrumentPalette(plotTheme);
+        const auto accent=pal.primary;
+        g.setColour(pal.panel);g.fillRoundedRectangle(getLocalBounds().toFloat(),5);
+        g.setColour(pal.edge.withAlpha(.75f));g.drawRoundedRectangle(getLocalBounds().toFloat().reduced(.5f),5,1);
         g.setColour(pal.base);g.fillRect(plot);
         auto r=plot.toFloat().reduced(2);
         if(r.getWidth()<60||r.getHeight()<40)return;
@@ -67,17 +89,18 @@ public:
                     Rectangle<float>(x-14,inner.getBottom()+2,28,12),Justification::centred);
             }
             if(m==1) {
-                for(int db=-90;db<=0;db+=30){
-                    float y=inner.getBottom()-inner.getHeight()*(db+90)/90.f;
+                for(int db=floorDb;db<=0;db+=(-floorDb/3)){
+                    float y=inner.getBottom()-inner.getHeight()*(db-floorDb)/float(-floorDb);
                     g.setColour(pal.edge.withAlpha(.35f));g.drawHorizontalLine((int)y,inner.getX(),inner.getRight());
                     g.setColour(Colours::lightgrey);g.drawText(String(db),Rectangle<float>(r.getX(),y-6,32,12),Justification::centredRight);
                 }
                 Path path;
                 for(int x=0;x<=(int)inner.getWidth();++x){
                     float f=20.f*std::pow(high/20.f,x/inner.getWidth());
-                    float y=inner.getBottom()-inner.getHeight()*jlimit(0.f,1.f,(dbAt(f)+90.f)/90.f);
+                    float y=inner.getBottom()-inner.getHeight()*jlimit(0.f,1.f,(dbAt(f)-floorDb)/float(-floorDb));
                     if(x==0)path.startNewSubPath(inner.getX(),y);else path.lineTo(inner.getX()+x,y);
                 }
+                if(filledCurve){auto area=path;area.lineTo(inner.getRight(),inner.getBottom());area.lineTo(inner.getX(),inner.getBottom());area.closeSubPath();g.setColour(accent.withAlpha(.17f));g.fillPath(area);}
                 g.setColour(accent);g.strokePath(path,PathStrokeType(1.6f));
             }else{
                 g.drawImage(waterfall,(int)inner.getX(),(int)inner.getY(),(int)inner.getWidth(),(int)inner.getHeight(),0,0,W,H);
@@ -130,7 +153,7 @@ public:
     }
 private:
     void reset(){
-        left.fill(0);right.fill(0);spectrum.fill(-90);pos=filled=0;peak=rms=-90;correlation=0;
+        left.fill(0);right.fill(0);spectrum.fill(-120);pos=filled=0;peak=rms=-90;correlation=0;
         waterfall.clear(waterfall.getBounds(),juce::Colours::black);repaint();
     }
     float dbAt(float f)const{
@@ -151,11 +174,11 @@ private:
     void timerCallback() override {
         using namespace juce;
         if(freeze.getToggleState())return;
-        int got=Tap::instance().drain(token,[this](const Tap::Frame& f){
+        int got=Tap::instance(slot).drain(token,[this](const Tap::Frame& f){
             if(rate!=f.rate){rate=f.rate;filled=0;pos=0;left.fill(0);right.fill(0);}
             left[pos]=f.l;right[pos]=f.r;pos=(pos+1)%N;filled=jmin(N,filled+1);
         });
-        if(got==0){if(++emptyTicks==8)reset();return;}emptyTicks=0;
+        if(got==0){if(++emptyTicks==juce::jmax(2,refresh/3))reset();return;}emptyTicks=0;
         if(filled<N){repaint();return;}
         double ll=0,rr=0,lr=0;float pk=0;
         for(int i=0;i<N;++i){
@@ -170,16 +193,16 @@ private:
             transform(fftL);transform(fftR);
             for(int i=0;i<N/2;++i){
                 float magnitude=std::max(std::abs(fftL[i]),std::abs(fftR[i]))*4.f/N;
-                float db=Decibels::gainToDecibels(magnitude,-90.f);
-                spectrum[i]=jmax(db,spectrum[i]-2.5f);
+                float db=Decibels::gainToDecibels(magnitude,-120.f);
+                spectrum[i]=jmax(db,spectrum[i]-60.f/refresh);
             }
             if(mode.getSelectedId()==2){
                 waterfall.moveImageSection(0,1,0,0,W,H-1);
                 for(int x=0;x<W;++x){
                     float f=20.f*std::pow(jmin(20000.f,rate*.5f)/20.f,float(x)/(W-1));
-                    float v=jlimit(0.f,1.f,(dbAt(f)+90.f)/90.f);
-                    auto c=v<.6f?Colour(0xff070918).interpolatedWith(Colour(0xff2a82b5),v/.6f)
-                               :Colour(0xff2a82b5).interpolatedWith(Colour(0xffffd27a),(v-.6f)/.4f);
+                    float v=jlimit(0.f,1.f,(dbAt(f)-floorDb)/float(-floorDb));
+                    auto pal=instrumentPalette(plotTheme);
+                    auto c=v<.65f?pal.base.interpolatedWith(pal.primary,v/.65f):pal.primary.interpolatedWith(Colour(0xffffe9aa),(v-.65f)/.35f);
                     waterfall.setPixelAt(x,0,c);
                 }
             }
@@ -195,6 +218,8 @@ private:
     std::array<float,N/2> spectrum{};
     std::array<std::complex<float>,N> fftL{},fftR{};
     uint32_t token=0;
+    int slot=0,plotTheme=1,refresh=25,floorDb=-90;
+    bool active=false,filledCurve=true;
     int pos=0,filled=0,emptyTicks=0;
     float rate=48000,peak=-90,rms=-90,correlation=0;
 };

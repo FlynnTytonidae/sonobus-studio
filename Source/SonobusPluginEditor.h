@@ -295,6 +295,10 @@ private:
     
     std::unique_ptr<TextButton> mPatchbayButton;
     std::unique_ptr<SonoDrawableButton> mSettingsButton;
+#if JUCE_ANDROID
+    std::unique_ptr<SonoDrawableButton> mStudioAnalysisButton;
+    std::unique_ptr<Component> mStudioAnalysis;
+#endif
     std::unique_ptr<SonoDrawableButton> mMainLinkButton;
     std::unique_ptr<Drawable> mMainLinkArrow;
 
