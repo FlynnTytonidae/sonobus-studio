@@ -7,14 +7,13 @@
 #if JUCE_ANDROID
 namespace StudioEQ {
 class Editor final : public Component, private Timer {
-    struct Peer {String key,name;int index;};
 public:
-    explicit Editor(SonobusAudioProcessor& proc):p(proc){
+    explicit Editor(SonobusAudioProcessor& proc,int sourceId,const String& key={}):p(proc),targetId(sourceId),peerKey(key){
         addAndMakeVisible(target);addAndMakeVisible(presets);addAndMakeVisible(enabled);
         addAndMakeVisible(type);addAndMakeVisible(bandSelect);
         addAndMakeVisible(freq);addAndMakeVisible(gain);addAndMakeVisible(q);
         addAndMakeVisible(resetButton);
-        target.setTextWhenNothingSelected("Choose EQ target");
+        target.setFont(15.f);target.setJustificationType(Justification::centredLeft);target.setMinimumHorizontalScale(.65f);
         const char* pp[]={"Flat","Telephone","High pass 80 Hz","Podcast","Master (gentle)","Bass boost","Vocal clarity","De-ess EQ","Radio","60 Hz hum cut","50 Hz hum cut"};
         for(int i=0;i<11;++i)presets.addItem(pp[i],i+1);
         presets.setTextWhenNothingSelected("Presets / custom");
@@ -23,7 +22,6 @@ public:
         enabled.setButtonText("EQ enabled");resetButton.setButtonText("Reset");
         setupSlider(freq,20,20000,1," Hz");freq.setSkewFactorFromMidPoint(1000);
         setupSlider(gain,-24,24,.1," dB");setupSlider(q,.2,12,.01," Q");q.setSkewFactorFromMidPoint(1);
-        target.onChange=[this]{load();};
         bandSelect.onChange=[this]{selected=jlimit(0,6,bandSelect.getSelectedId()-1);sync();};
         type.onChange=[this]{a[selected].type=type.getSelectedId()-1;edited();};
         freq.onValueChange=[this]{a[selected].hz=(float)freq.getValue();edited();};
@@ -32,13 +30,12 @@ public:
         enabled.onClick=[this]{commit();repaint();};
         presets.onChange=[this]{if(presets.getSelectedId()>0){a=preset(presets.getSelectedId());enabled.setToggleState(true,dontSendNotification);sync();commit();}};
         resetButton.onClick=[this]{a=flat();enabled.setToggleState(false,dontSendNotification);edited();};
-        refreshPeers();target.setSelectedId(1,dontSendNotification);load();
+        refreshTarget();load();
     }
     ~Editor()override{setActive(false);}
-    void chooseTarget(int id,const String& key={}){refreshPeers();if(id>=4){id=0;for(size_t i=0;i<peers.size();++i)if(peers[i].key==key){id=(int)i+4;break;}}target.setSelectedId(id,dontSendNotification);load();}
     void setActive(bool on){
         if(active==on)return;active=on;
-        if(on){refreshPeers();load();startTimerHz(20);}
+        if(on){refreshTarget();load();startTimerHz(20);}
         else{stopTimer();StudioVisualizer::Tap::instance(6).select(0);}
     }
     void resized()override{
@@ -83,11 +80,11 @@ public:
         g.drawFittedText("Drag points  |  Frequency / gain / Q  |  12 dB/oct cuts",labels,Justification::centred,2);
     }
     void mouseDown(const MouseEvent& ev)override{
-        if(!area().contains(ev.position))return;
+        if(!available||!area().contains(ev.position))return;
         float best=1e9;int k=0;for(int i=0;i<7;++i){auto d=ev.position.getDistanceFrom({xAt(a[i].hz),yAt(handleGain(a[i]))});if(d<best){best=d;k=i;}}
         if(best>30)return;selected=k;dragging=true;sync();repaint();
     }
-    void mouseDrag(const MouseEvent& ev)override{if(!dragging)return;a[selected].hz=fAt(ev.position.x);if(hasGain(a[selected]))a[selected].db=jlimit(-24.f,24.f,24.f-48.f*(ev.position.y-area().getY())/jmax(1.f,area().getHeight()));sync();edited();}
+    void mouseDrag(const MouseEvent& ev)override{if(!dragging||!available)return;a[selected].hz=fAt(ev.position.x);if(hasGain(a[selected]))a[selected].db=jlimit(-24.f,24.f,24.f-48.f*(ev.position.y-area().getY())/jmax(1.f,area().getHeight()));sync();edited();}
     void mouseUp(const MouseEvent&)override{dragging=false;}
 private:
     static bool hasGain(Band b){return b.type==Bell||b.type==LowShelf||b.type==HighShelf;}
@@ -98,29 +95,28 @@ private:
     float fAt(float x)const{return 20.f*std::pow(1000.f,jlimit(0.f,1.f,(x-area().getX())/jmax(1.f,area().getWidth())));}
     float yAt(float db)const{return area().getY()+area().getHeight()*(24-jlimit(-24.f,24.f,db))/48.f;}
     static void setupSlider(Slider& s,double lo,double hi,double step,const String& suffix){s.setSliderStyle(Slider::LinearHorizontal);s.setTextBoxStyle(Slider::TextBoxBelow,false,75,17);s.setRange(lo,hi,step);s.setTextValueSuffix(suffix);}
-    Bank* bank(){switch(target.getSelectedId()){case 1:return &p.studioMicEQ;case 2:return &p.studioPhoneEQ;case 3:return &p.studioReceiveEQ;default:return nullptr;}}
-    bool peerTarget(Peer& out){int i=target.getSelectedId()-4;if(i<0||i>=(int)peers.size())return false;out=peers[i];return true;}
-    void sync(){bandSelect.setSelectedId(selected+1,dontSendNotification);type.setSelectedId(a[selected].type+1,dontSendNotification);freq.setValue(a[selected].hz,dontSendNotification);gain.setValue(a[selected].db,dontSendNotification);q.setValue(a[selected].q,dontSendNotification);gain.setEnabled(hasGain(a[selected]));q.setEnabled(a[selected].type==Bell||a[selected].type==HighPass||a[selected].type==LowPass||a[selected].type==Notch);repaint();}
-    void load(){if(active)selectSpectrum();bool on=false;if(auto* b=bank()){a=b->get();on=b->enabled();}else{Peer peer;if(!peerTarget(peer)||!p.getStudioPeerEQ(peer.index,peer.key,a,on))a=flat();}enabled.setToggleState(on,dontSendNotification);presets.setSelectedId(0,dontSendNotification);sync();}
-    void commit(){if(auto* b=bank())b->set(a,enabled.getToggleState());else{Peer peer;if(peerTarget(peer))p.setStudioPeerEQ(peer.index,peer.key,a,enabled.getToggleState());}}
+    Bank* bank(){switch(targetId){case 1:return &p.studioMicEQ;case 2:return &p.studioPhoneEQ;case 3:return &p.studioReceiveEQ;default:return nullptr;}}
+    int findPeer()const{if(targetId!=4||peerKey.isEmpty())return -1;for(int i=0;i<p.getNumberRemotePeers();++i)if(p.getStudioPeerEQKey(i)==peerKey)return i;return -1;}
+    void sync(){bandSelect.setSelectedId(selected+1,dontSendNotification);type.setSelectedId(a[selected].type+1,dontSendNotification);freq.setValue(a[selected].hz,dontSendNotification);gain.setValue(a[selected].db,dontSendNotification);q.setValue(a[selected].q,dontSendNotification);gain.setEnabled(available&&hasGain(a[selected]));q.setEnabled(available&&(a[selected].type==Bell||a[selected].type==HighPass||a[selected].type==LowPass||a[selected].type==Notch));repaint();}
+    void load(){if(active)selectSpectrum();bool on=false;if(auto* b=bank()){a=b->get();on=b->enabled();}else{int i=findPeer();if(i<0||!p.getStudioPeerEQ(i,peerKey,a,on))a=flat();}enabled.setToggleState(on,dontSendNotification);presets.setSelectedId(0,dontSendNotification);sync();}
+    void commit(){if(!available)return;if(auto* b=bank())b->set(a,enabled.getToggleState());else{int i=findPeer();if(i>=0)p.setStudioPeerEQ(i,peerKey,a,enabled.getToggleState());}}
     void edited(){presets.setSelectedId(0,dontSendNotification);sync();commit();}
-    void refreshPeers(){
-        std::vector<Peer> next;for(int i=0;i<p.getNumberRemotePeers();++i){auto k=p.getStudioPeerEQKey(i);if(k.isNotEmpty())next.push_back({k,p.getRemotePeerUserName(i),i});}
-        bool change=next.size()!=peers.size();if(!change)for(size_t i=0;i<next.size();++i)if(next[i].key!=peers[i].key){change=true;break;}
-        if(!change&&target.getNumItems()>0){peers=std::move(next);return;}
-        int old=target.getSelectedId();Peer prev;bool wasPeer=peerTarget(prev);peers=std::move(next);target.clear(dontSendNotification);
-        target.addItem("Mic / send",1);target.addItem("Phone / send",2);target.addItem("All peers / listen",3);
-        int wanted=old>=1&&old<=3?old:0;for(size_t i=0;i<peers.size();++i){target.addItem("Listen: "+(peers[i].name.isEmpty()?String("Peer ")+String((int)i+1):peers[i].name),(int)i+4);if(wasPeer&&prev.key==peers[i].key)wanted=(int)i+4;}
-        target.setSelectedId(wanted,dontSendNotification);load();
+    void refreshTarget(){
+        int i=findPeer();bool present=targetId!=4||i>=0;
+        String name=targetId==1?"Microphone / send":targetId==2?"Phone audio / send":targetId==3?"Output / receive":present?"Listen: "+p.getRemotePeerUserName(i):"Peer disconnected";
+        target.setText(name,dontSendNotification);target.setTooltip(name);
+        bool changed=available!=present;available=present;
+        for(auto* ctl:std::initializer_list<Component*>{&presets,&enabled,&resetButton,&bandSelect,&type,&freq})ctl->setEnabled(available);
+        if(changed){dragging=false;load();}
     }
     static constexpr int fftN=2048;
     void selectSpectrum(){
-        int id=target.getSelectedId(),src=id==1?1:id==2?2:id==3?4:0;
+        int src=targetId==1?1:targetId==2?2:targetId==3?4:0;
         token=StudioVisualizer::Tap::instance(6).select(src);
         spectrumPos=spectrumFilled=0;empty=0;spectrum.fill(-90);
     }
     void timerCallback()override{
-        if(++ticks%20==0)refreshPeers();
+        if(++ticks%20==0&&targetId==4)refreshTarget();
         auto got=StudioVisualizer::Tap::instance(6).drain(token,[this](const StudioVisualizer::Tap::Frame& f){
             if(f.rate!=fftRate){fftRate=f.rate;spectrumPos=spectrumFilled=0;}
             samples[spectrumPos]=(std::abs(f.l)>std::abs(f.r)?f.l:f.r);
@@ -136,8 +132,8 @@ private:
     }
     bool active=false;uint32_t token=0;int ticks=0,empty=0,spectrumPos=0,spectrumFilled=0;float fftRate=48000;
     std::array<float,fftN> samples{};std::array<float,fftN/2> spectrum{};std::array<std::complex<float>,fftN> fft{};
-    SonobusAudioProcessor& p;Settings a=flat();std::vector<Peer> peers;
-    ComboBox target,presets,type,bandSelect;ToggleButton enabled;TextButton resetButton;Slider freq,gain,q;Rectangle<int> graph;int selected=3;bool dragging=false;
+    SonobusAudioProcessor& p;const int targetId;const String peerKey;bool available=true;Settings a=flat();
+    Label target;ComboBox presets,type,bandSelect;ToggleButton enabled;TextButton resetButton;Slider freq,gain,q;Rectangle<int> graph;int selected=3;bool dragging=false;
 };
 // Close the old mixer callout before opening an editor-owned EQ callout.
 // The deferred callback checks the editor lifetime, not the old FX component.
@@ -150,8 +146,7 @@ inline void launch(Component& anchor,SonobusAudioProcessor& processor,int target
     ModalComponentManager::getInstance()->cancelAllModalComponents();
     Timer::callAfterDelay(120,[safe,proc,targetId,peerKey]{
         if(!safe || Component::getCurrentlyModalComponent()!=nullptr)return;
-        auto panel=std::make_unique<Editor>(*proc);
-        panel->chooseTarget(targetId,peerKey);
+        auto panel=std::make_unique<Editor>(*proc,targetId,peerKey);
         panel->setSize(jmax(160,safe->getWidth()-22),jmax(220,safe->getHeight()-48));
         panel->setActive(true);
         auto anchor=safe->getLocalBounds().withSizeKeepingCentre(2,2);

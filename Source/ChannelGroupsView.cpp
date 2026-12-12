@@ -3489,7 +3489,7 @@ class PhoneEffectsPanel : public Component, private CompressorView::Listener,
                           private EffectsBaseView::HeaderListener {
 public:
     explicit PhoneEffectsPanel(SonobusAudioProcessor& p,std::function<void()> changed) : onChanged(std::move(changed)) {
-        eqButton.setButtonText("Parametric EQ / 7-band");
+        eqButton.setButtonText("Phone Audio Parametric EQ");
         eqButton.onClick=[this,&p]{StudioEQ::launch(eqButton,p,2);};addAndMakeVisible(eqButton);
         auto& a = StudioPhoneAudio::instance();
         heading.setText("Phone Audio FX", dontSendNotification);

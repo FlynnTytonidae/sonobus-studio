@@ -821,6 +821,7 @@ public:
 
     void handleStudioNotificationAction(int action, int64 value)
     {
+        if(action==90){studioBack();return;}
         if (!mainWindow || !mainWindow->pluginHolder) return;
         auto* p = dynamic_cast<SonobusAudioProcessor*>(mainWindow->pluginHolder->processor.get());
         if (p == nullptr) return;
@@ -942,6 +943,10 @@ public:
 #endif
 
 #if JUCE_ANDROID
+    bool backButtonPressed() override {
+        MessageManager::callAsync([]{if(auto* app=dynamic_cast<SonobusStandaloneFilterApp*>(JUCEApplicationBase::getInstance()))app->studioBack();});
+        return true;
+    }
     void studioBack(){
         if(PopupMenu::dismissAllActiveMenus())return;
         if(auto* modal=Component::getCurrentlyModalComponent()){
@@ -1051,11 +1056,6 @@ bool studioRequestAppearanceReload() {
             current->reloadStudioAppearance();
     });
     return true;
-}
-void JNICALL studioBackJni(JNIEnv*,jobject){
-    MessageManager::callAsync([]{
-        if(auto* app=dynamic_cast<SonobusStandaloneFilterApp*>(JUCEApplicationBase::getInstance()))app->studioBack();
-    });
 }
 void JNICALL studioPhoneSamplesJni (JNIEnv* env, jobject, jshortArray data, jint count)
 {

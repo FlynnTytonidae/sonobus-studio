@@ -344,9 +344,24 @@ public class SonoBusActivity   extends Activity
         StudioPhoneCapture.compressor = (flags & 8) != 0;
     }
 
-    private native void studioBack();
     private android.window.OnBackInvokedCallback studioBackCallback;
-    @Override public void onBackPressed(){ studioBack(); }
+    private long lastStudioBack;
+    private void studioBack(){
+        long now=android.os.SystemClock.uptimeMillis();
+        if(now-lastStudioBack<160)return;
+        lastStudioBack=now;
+        Log.i(TAG,"Studio back gesture intercepted");
+        try { studioNotificationAction(90,0L); }
+        catch(LinkageError e){ Log.e(TAG,"Studio back bridge unavailable",e);moveTaskToBack(true); }
+    }
+    @Override public void onBackPressed(){studioBack();}
+    @Override public boolean dispatchKeyEvent(KeyEvent event){
+        if(event.getKeyCode()==KeyEvent.KEYCODE_BACK){
+            if(event.getAction()==KeyEvent.ACTION_UP&&!event.isCanceled())studioBack();
+            return true;
+        }
+        return super.dispatchKeyEvent(event);
+    }
     public final void studioBackToHome(){runOnUiThread(()->moveTaskToBack(true));}
     public final int studioAnalysisInset(int edge){
         android.view.View decor=getWindow().getDecorView();
