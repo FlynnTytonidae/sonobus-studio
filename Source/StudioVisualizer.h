@@ -53,9 +53,16 @@ public:
         if(id==5)return {Colour(0xff090909),Colour(0xff202020),Colour(0xff686868),Colour(0xffeeeeee),Colour(0xffaaaaaa)};
         auto p=StudioAppearance::palette(StudioAppearance::active().theme);p.primary=StudioAppearance::accent(StudioAppearance::active());return p;
     }
+    void setCompact(bool b) {
+        if(compact==b)return;compact=b;
+        for(auto* x:std::initializer_list<juce::Component*>{&source,&mode,&freeze,&clear})x->setVisible(!b);
+        title.setText(b?mode.getText()+" / "+source.getText():"SIGNAL / "+juce::String(slot+1),juce::dontSendNotification);
+        resized();repaint();
+    }
     void resized() override {
-        auto r=getLocalBounds().reduced(7);
-        title.setBounds(r.removeFromTop(26));
+        auto r=getLocalBounds().reduced(compact?4:7);
+        title.setBounds(r.removeFromTop(compact?20:26));
+        if(compact){readout=r.removeFromBottom(17);plot=r.reduced(1);return;}
         auto controls=r.removeFromTop(33);
         source.setBounds(controls.removeFromLeft(controls.getWidth()/2).reduced(2));
         mode.setBounds(controls.reduced(2));
@@ -74,9 +81,9 @@ public:
         g.setColour(pal.base);g.fillRect(plot);
         auto r=plot.toFloat().reduced(2);
         if(r.getWidth()<60||r.getHeight()<40)return;
-        auto inner=r.reduced(8,10);inner.removeFromLeft(30);inner.removeFromBottom(15);
+        auto inner=r.reduced(compact?3:8,compact?5:10);inner.removeFromLeft(compact?24:30);inner.removeFromBottom(15);
         if(inner.getWidth()<20||inner.getHeight()<20)return;
-        g.setFont(10.f);
+        g.setFont(compact?9.f:10.f);
         int m=mode.getSelectedId();
         if(m<=2) {
             float high=jmax(40.f,jmin(20000.f,rate*0.5f));
@@ -143,8 +150,9 @@ public:
             g.drawText("S",Rectangle<float>(square.getRight()-14,centre.y-7,14,14),Justification::centred);
         }
         g.setColour(pal.edge);g.drawRect(plot,1);
-        g.setColour(Colours::lightgrey);g.setFont(11.f);
+        g.setColour(Colours::lightgrey);g.setFont(compact?9.f:11.f);
         String stats="Peak "+String(peak,1)+" dBFS  |  RMS "+String(rms,1)+" dBFS";
+        if(compact)stats=String(peak,1)+" / "+String(rms,1)+" dBFS";
         if(m==4)stats+="  |  r "+String(correlation,2);
         g.drawFittedText(stats,readout,Justification::centred,1);
         if(filled==0){
@@ -219,7 +227,7 @@ private:
     std::array<std::complex<float>,N> fftL{},fftR{};
     uint32_t token=0;
     int slot=0,plotTheme=1,refresh=25,floorDb=-90;
-    bool active=false,filledCurve=true;
+    bool active=false,filledCurve=true,compact=false;
     int pos=0,filled=0,emptyTicks=0;
     float rate=48000,peak=-90,rms=-90,correlation=0;
 };

@@ -36,9 +36,15 @@ public:
     ~NetworkPanel()override{stopTimer();}
     void setActive(bool b){if(active==b)return;active=b;baseline=false;if(b){refreshPeers();startTimer(period());}else stopTimer();}
     void setTheme(int t){theme=t;repaint();}
+    void setCompact(bool b){
+        if(compact==b)return;compact=b;
+        for(auto* x:std::initializer_list<juce::Component*>{&peer,&metric,&window,&interval,&freeze,&clear})x->setVisible(!b);
+        resized();repaint();
+    }
     void resized()override{
         auto r=getLocalBounds().reduced(7);
         title.setBounds(r.removeFromTop(22));
+        if(compact){summary=r.removeFromBottom(35);plot=r.reduced(2);return;}
         auto line=r.removeFromTop(32);peer.setBounds(line.removeFromLeft(line.getWidth()/2).reduced(2));metric.setBounds(line.reduced(2));
         line=r.removeFromTop(30);window.setBounds(line.removeFromLeft(line.getWidth()/2).reduced(2));interval.setBounds(line.reduced(2));
         line=r.removeFromBottom(30);freeze.setBounds(line.removeFromLeft(line.getWidth()/2).reduced(2));clear.setBounds(line.reduced(2));
@@ -90,6 +96,7 @@ public:
         if(history.empty()||!history.back().valid)return;
         auto v=history.back().v;
         g.drawFittedText("Ping "+fmt(v[1])+"  |  Audio RTT "+fmt(v[0])+" ms",s.removeFromTop(16),Justification::centred,1);
+        if(compact)return;
         g.drawFittedText("In "+fmt(v[2])+"  Out "+fmt(v[3])+"  Jitter ~"+fmt(v[4])+"  Buf "+fmt(v[5])+" ms",s.removeFromTop(16),Justification::centred,1);
         g.drawFittedText("Rx "+fmt(v[7])+"  Tx "+fmt(v[8])+" kbps  |  Drops "+fmt(v[6])+"/s",s.removeFromTop(16),Justification::centred,1);
         g.setColour(pal.primary);g.drawFittedText(status,s,Justification::centred,1);
@@ -124,6 +131,8 @@ private:
         if(freeze.getToggleState())return;
         refreshPeers();int index=-1;
         for(auto& p:peers)if(p.key==selected){index=p.index;break;}
+        if(compact)title.setText("NETWORK / "+metric.getText()+(index<0?"":" / "+peer.getText()),dontSendNotification);
+        else title.setText("NETWORK / LATENCY",dontSendNotification);
         if(index<0){if(!history.empty())reset();return;}
         SonobusAudioProcessor::LatencyInfo lat;
         if(!processor.getRemotePeerLatencyInfo(index,lat))return;
@@ -148,7 +157,7 @@ private:
     juce::Label title;juce::ComboBox peer,metric,window,interval;juce::TextButton freeze,clear;
     juce::Rectangle<int> plot,summary;
     std::vector<Peer> peers;std::deque<Sample> history;String selected,status;
-    bool active=false,baseline=false;int theme=1;
+    bool active=false,baseline=false,compact=false;int theme=1;
     int64_t lastRx=0,lastTx=0,lastDrop=0;double lastTime=0;
 };
 
@@ -159,7 +168,7 @@ public:
         heading.setText("STUDIO  /  ANALYSIS",dontSendNotification);heading.setFont(18.f);addAndMakeVisible(heading);
         close.setButtonText("Mixer");close.onClick=[this]{if(onClose)onClose();};addAndMakeVisible(close);
         options.setButtonText("Options");options.setClickingTogglesState(true);options.onClick=[this]{resized();};addAndMakeVisible(options);
-        focus.setButtonText("Focus");focus.setClickingTogglesState(true);focus.onClick=[this]{resized();};addAndMakeVisible(focus);
+        focus.setButtonText("Focus");focus.setClickingTogglesState(true);focus.onClick=[this]{resized();view.setViewPosition(0,0);};addAndMakeVisible(focus);
         const char* layouts[]={"Audio monitor","Network monitor","Dashboard: 2 + network","Dashboard: 4 + network","Dashboard: 4 audio"};
         for(int i=0;i<5;++i)layout.addItem(layouts[i],i+1);
         layout.setSelectedId(1,dontSendNotification);addAndMakeVisible(layout);
@@ -169,16 +178,17 @@ public:
         speed.addItem("10 FPS",1);speed.addItem("25 FPS",2);speed.addItem("40 FPS",3);speed.setSelectedId(2,dontSendNotification);addChildComponent(speed);
         range.addItem("-60 dB",1);range.addItem("-90 dB",2);range.addItem("-120 dB",3);range.setSelectedId(2,dontSendNotification);addChildComponent(range);
         fill.setButtonText("Fill FFT");fill.setToggleState(true,dontSendNotification);addChildComponent(fill);
-        auto configure=[this]{applyOptions();};
+        auto configure=[this]{applyOptions();saveOptions();};
         theme.onChange=configure;speed.onChange=configure;range.onChange=configure;fill.onClick=configure;
         view.setViewedComponent(&canvas,false);view.setScrollBarsShown(true,false);addAndMakeVisible(view);
         for(int i=0;i<4;++i){panels[i]=std::make_unique<Panel>(i,i+1);canvas.addChildComponent(panels[i].get());}
         canvas.addChildComponent(network);
-        layout.onChange=[this]{updatePanels();view.setViewPosition(0,0);resized();};
+        layout.onChange=[this]{updatePanels();view.setViewPosition(0,0);resized();saveOptions();};
+        loadOptions();
         applyOptions();updatePanels();
         setOpaque(true);setWantsKeyboardFocus(true);
     }
-    ~Workspace()override{for(auto& x:panels)x->setActive(false);network.setActive(false);view.setViewedComponent(nullptr,false);}
+    ~Workspace()override{destroying=true;for(auto& x:panels)if(x)x->setActive(false);network.setActive(false);view.setViewedComponent(nullptr,false);}
     std::function<void()> onClose;
     void visibilityChanged()override{updatePanels();}
     void parentHierarchyChanged()override{updatePanels();}
@@ -197,6 +207,9 @@ public:
         focus.setBounds(top.removeFromRight(54).reduced(2));
         heading.setBounds(top.reduced(3));
         bool normal=!focus.getToggleState();
+        focus.setButtonText(normal?"Focus":"Edit");
+        for(auto& panel:panels)if(panel)panel->setCompact(!normal);
+        network.setCompact(!normal);
         layout.setVisible(normal);options.setVisible(normal);
         if(normal){
             auto row=r.removeFromTop(34);
@@ -211,10 +224,18 @@ public:
         view.setBounds(r);
         int type=layout.getSelectedId(),count=audioCount(),w=jmax(100,view.getWidth()-view.getScrollBarThickness());
         bool net=hasNetwork();
-        int cols=(w>=600&&count>=2)?2:1;
+        int cols=((w>=600||(!normal&&count==4&&w>=300))&&count>=2)?2:1;
         int rows=(count+cols-1)/cols;
-        int audioMin=(cols==2?240:235),netMin=290;
+        int audioMin=normal?(cols==2?240:235):105,netMin=normal?290:120;
         int available=view.getHeight();
+        // In landscape focus mode put latency beside the instruments.
+        if(!normal && net && count>0 && w>=600 && available>=230){
+            int aw=w*2/3,nw=w-aw;
+            int cc=count==4?2:1,rr=(count+cc-1)/cc;
+            canvas.setSize(w,available);
+            for(int i=0;i<count;++i)panels[i]->setBounds(Rectangle<int>(i%cc*aw/cc,i/cc*available/rr,aw/cc,available/rr).reduced(3));
+            network.setBounds(Rectangle<int>(aw,0,nw,available).reduced(3));return;
+        }
         int totalMin=rows*audioMin+(net?netMin:0);
         int extra=jmax(0,available-totalMin);
         int audioH=rows?audioMin+extra/(rows+(net?1:0)):0;
@@ -228,10 +249,24 @@ public:
         if(net)network.setBounds(juce::Rectangle<int>(0,rows*audioH,w,networkH).reduced(3));
     }
 private:
+    juce::File optionsFile()const{return juce::File::getSpecialLocation(juce::File::userApplicationDataDirectory).getChildFile("sonobus-studio-analysis-v1.txt");}
+    void loadOptions(){
+        auto f=optionsFile();if(!f.existsAsFile())return;
+        auto a=juce::StringArray::fromLines(f.loadFileAsString());if(a.size()<5)return;
+        layout.setSelectedId(juce::jlimit(1,5,a[0].getIntValue()),juce::dontSendNotification);
+        theme.setSelectedId(juce::jlimit(1,5,a[1].getIntValue()),juce::dontSendNotification);
+        speed.setSelectedId(juce::jlimit(1,3,a[2].getIntValue()),juce::dontSendNotification);
+        range.setSelectedId(juce::jlimit(1,3,a[3].getIntValue()),juce::dontSendNotification);
+        fill.setToggleState(a[4].getIntValue()!=0,juce::dontSendNotification);
+    }
+    void saveOptions(){
+        using juce::String;
+        optionsFile().replaceWithText(String(layout.getSelectedId())+"\n"+String(theme.getSelectedId())+"\n"+String(speed.getSelectedId())+"\n"+String(range.getSelectedId())+"\n"+String(fill.getToggleState()?1:0));
+    }
     int audioCount()const{int t=layout.getSelectedId();return t==1?1:t==2?0:t==3?2:4;}
     bool hasNetwork()const{int t=layout.getSelectedId();return t==2||t==3||t==4;}
     void updatePanels(){
-        if(!panels[0])return;
+        if(destroying||!panels[0])return;
         for(int i=0;i<4;++i)if(panels[i]){bool show=i<audioCount();panels[i]->setVisible(show);panels[i]->setActive(isShowing()&&show);}
         network.setVisible(hasNetwork());network.setActive(isShowing()&&hasNetwork());
     }
@@ -241,6 +276,7 @@ private:
         for(auto& p:panels)if(p)p->configure(theme.getSelectedId(),hz,db,fill.getToggleState());
         network.setTheme(theme.getSelectedId());repaint();
     }
+    bool destroying=false;
     juce::Label heading;
     juce::TextButton close,options,focus;juce::ComboBox layout,theme,speed,range;juce::ToggleButton fill;
     juce::Component canvas;juce::Viewport view;
