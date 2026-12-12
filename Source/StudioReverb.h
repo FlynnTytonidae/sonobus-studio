@@ -51,27 +51,33 @@ public:
         auto coeff=[&](float hz){return 1-std::exp(-2*pi*jlimit(10.f,s*.45f,hz)/s);};
         const float hpc=coeff(target[LowCut]),lpc=coeff(target[HighCut]),dampc=coeff(target[Damping]),crossc=coeff(target[Cross]);
         const float delayMs[]={29.7f,37.1f,41.1f,43.7f,53.1f,59.3f,67.7f,71.9f};
-        float delays[8],gains[8],bassGains[8],mods[8];
+        float delays[8],gains[8],bassGains[8],mods[8],modSteps[8];
         const float room=.25f+1.65f*target[Size]/100.f;
         const float decay=jmax(.15f,target[Decay]),bass=jmax(.25f,target[Bass]);
-        for(int k=0;k<8;++k){delays[k]=delayMs[k]*room*s*.001f;gains[k]=std::pow(.001f,delayMs[k]*room*.001f/decay);bassGains[k]=std::pow(.001f,delayMs[k]*room*.001f/(decay*bass));mods[k]=std::sin(phase+k*.785398f)*target[ModDepth]*s*.001f;}
-        const float mix=jlimit(0.f,1.f,target[Diffusion]*.01f),width=target[Width]*.01f,er=target[Early]*.01f,wet=target[Wet]*.01f;
+        const float phaseEnd=phase+2*pi*target[ModRate]*n/s;
+        for(int k=0;k<8;++k){delays[k]=delayMs[k]*room*s*.001f;gains[k]=std::pow(.001f,delayMs[k]*room*.001f/decay);bassGains[k]=std::pow(.001f,delayMs[k]*room*.001f/(decay*bass));mods[k]=std::sin(phase+k*.785398f)*smooth[ModDepth]*s*.001f;float end=std::sin(phaseEnd+k*.785398f)*target[ModDepth]*s*.001f;modSteps[k]=(end-mods[k])/n;}
+        const float mix=jlimit(0.f,1.f,target[Diffusion]*.01f);
+        float width=smooth[Width]*.01f,er=smooth[Early]*.01f,wet=smooth[Wet]*.01f;
+        const float widthStep=(target[Width]*.01f-width)/n,erStep=(target[Early]*.01f-er)/n,wetStep=(target[Wet]*.01f-wet)/n;
+        float predelay=smooth[PreDelay],predelayStep=(target[PreDelay]-predelay)/n;
+        const float oldRoom=.25f+1.65f*smooth[Size]/100.f,roomStep=(room-oldRoom)/n;float currentRoom=oldRoom;
         for(int i=0;i<n;++i){
+            width+=widthStep;er+=erStep;wet+=wetStep;predelay+=predelayStep;currentRoom+=roomStep;
             float in[2]={l[i],r?r[i]:l[i]},d[2],early[2];
             for(int ch=0;ch<2;++ch){
                 hp[ch]+=hpc*(in[ch]-hp[ch]);float x=in[ch]-hp[ch];lp[ch]+=lpc*(x-lp[ch]);put(pre[ch],lp[ch]);
-                d[ch]=read(pre[ch],jmax(1.f,target[PreDelay]*s*.001f+1));
-                early[ch]=.55f*read(pre[ch],(target[PreDelay]+7.f*room)*s*.001f+1)+.3f*read(pre[1-ch],(target[PreDelay]+13.f*room)*s*.001f+1)+.15f*read(pre[ch],(target[PreDelay]+23.f*room)*s*.001f+1);
+                d[ch]=read(pre[ch],jmax(1.f,predelay*s*.001f+1));
+                early[ch]=.55f*read(pre[ch],(predelay+7.f*currentRoom)*s*.001f+1)+.3f*read(pre[1-ch],(predelay+13.f*currentRoom)*s*.001f+1)+.15f*read(pre[ch],(predelay+23.f*currentRoom)*s*.001f+1);
             }
             float y[8],fb[8],sum=0;
-            for(int k=0;k<8;++k){auto& line=lines[k];y[k]=read(line,delays[k]+mods[k]);line.damp+=dampc*(y[k]-line.damp);line.low+=crossc*(line.damp-line.low);fb[k]=gains[k]*(line.damp-line.low)+bassGains[k]*line.low;sum+=fb[k];}
+            for(int k=0;k<8;++k){auto& line=lines[k];y[k]=read(line,delays[k]*currentRoom/room+mods[k]);mods[k]+=modSteps[k];line.damp+=dampc*(y[k]-line.damp);line.low+=crossc*(line.damp-line.low);fb[k]=gains[k]*(line.damp-line.low)+bassGains[k]*line.low;sum+=fb[k];}
             for(int k=0;k<8;++k){float mixed=fb[k]-.25f*sum;float x=(1-mix)*fb[k]+mix*mixed;float injected=(k%2?d[1]:d[0])*(k%4<2?1.f:-1.f)*.25f;put(lines[k],jlimit(-8.f,8.f,x+injected));}
             float a=(y[0]-y[2]+y[4]-y[6])*.5f,b=(y[1]-y[3]+y[5]-y[7])*.5f;
             a=a*wet+early[0]*er;b=b*wet+early[1]*er;
             float mid=(a+b)*.5f,side=(a-b)*.5f*width;
             l[i]=jlimit(-4.f,4.f,mid+side);if(r)r[i]=jlimit(-4.f,4.f,mid-side);
         }
-        phase=std::fmod(phase+2*pi*target[ModRate]*n/s,2*pi);
+        phase=std::fmod(phaseEnd,2*pi);smooth=target;
     }
 private:
     static float read(const Line& l,float delay){int n=(int)l.mem.size();float pos=l.pos-jlimit(1.f,float(n-2),delay);while(pos<0)pos+=n;int i=(int)pos;return l.mem[i]+(l.mem[(i+1)%n]-l.mem[i])*(pos-i);}

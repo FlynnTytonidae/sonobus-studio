@@ -10,7 +10,7 @@ public:
         title.setText(input?"STUDIO REVERB / INPUT SEND":"STUDIO REVERB / OUTPUT",dontSendNotification);title.setFont(14.f);addAndMakeVisible(title);
         close.setButtonText("Close");close.onClick=[this]{if(auto* c=findParentComponentOfClass<CallOutBox>())c->dismiss();};addAndMakeVisible(close);
         advanced.setButtonText("Studio engine");advanced.setToggleState(engine.enabled(),dontSendNotification);advanced.onClick=[this]{engine.enable(advanced.getToggleState());if(!inputMode&&advanced.getToggleState())p.setMainReverbEnabled(true);};addAndMakeVisible(advanced);
-        const char* names[]={"Default","Small Room","Vocal Plate","Concert Hall","Cathedral","Ambient","Podcast Room","Bathroom","Dark Chamber","Infinite Space"};
+        const char* names[]={"Default","Small Room","Vocal Plate","Concert Hall","Cathedral","Ambient","Podcast Room","Bathroom","Dark Chamber","Long Space"};
         for(int i=0;i<10;++i)presets.addItem(names[i],i+1);
         presets.setTextWhenNothingSelected("Presets / custom");presets.onChange=[this]{if(presets.getSelectedId()>0){engine.set(preset(presets.getSelectedId()));engine.enable(true);advanced.setToggleState(true,dontSendNotification);if(!inputMode)p.setMainReverbEnabled(true);sync();}};addAndMakeVisible(presets);
         const char* labels[]={"Size","Decay","Pre-delay","Diffusion","Damping","Low cut","High cut","Bass decay","Crossover","Mod depth","Mod rate","Stereo width","Early","Wet"};

@@ -44,10 +44,10 @@ public:
         done.setBounds(line.removeFromRight(61).reduced(2));target.setBounds(line.reduced(2));
         line=r.removeFromTop(36);presets.setBounds(line.reduced(2));
         line=r.removeFromTop(34);enabled.setBounds(line.removeFromLeft(line.getWidth()/2).reduced(2));resetButton.setBounds(line.reduced(2));
-        auto controls=r.removeFromBottom(132);
+        auto controls=r.removeFromBottom(juce::jmin(166,juce::jmax(112,r.getHeight()/3)));
         line=controls.removeFromTop(32);bandSelect.setBounds(line.removeFromLeft(line.getWidth()/3).reduced(2));type.setBounds(line.reduced(2));
         line=controls.removeFromTop(19);for(int i=0;i<3;++i)controlLabels[i].setBounds(line.removeFromLeft(line.getWidth()/(3-i)));
-        line=controls.removeFromTop(54);freq.setBounds(line.removeFromLeft(line.getWidth()/3).reduced(2));gain.setBounds(line.removeFromLeft(line.getWidth()/2).reduced(2));q.setBounds(line.reduced(2));
+        line=controls.removeFromTop(juce::jmax(30,controls.getHeight()-22));freq.setBounds(line.removeFromLeft(line.getWidth()/3).reduced(2));gain.setBounds(line.removeFromLeft(line.getWidth()/2).reduced(2));q.setBounds(line.reduced(2));
         graph=r.reduced(6);
     }
     void paint(Graphics& g)override{
@@ -82,7 +82,7 @@ public:
         g.setColour(col);g.strokePath(curve,PathStrokeType(2.0f));
         for(int i=0;i<7;++i){auto pt=Point<float>(xAt(a[i].hz),yAt(handleGain(a[i])));auto cc=bandColour(i);g.setColour(cc.withAlpha(a[i].type==Off?.35f:1.f));g.fillEllipse(pt.x-9,pt.y-9,18,18);if(i==selected){g.setColour(Colours::white);g.drawEllipse(pt.x-11,pt.y-11,22,22,1.5f);}g.setColour(Colours::black);g.drawText(String(i+1),Rectangle<float>(pt.x-8,pt.y-8,16,16),Justification::centred);}
         g.setColour(Colours::lightgrey);g.setFont(11.f);
-        auto labels=getLocalBounds().reduced(8).removeFromBottom(40);
+        auto labels=getLocalBounds().reduced(8).removeFromBottom(22);
         g.drawFittedText("POST EQ  /  Spectrum −90 to 0 dBFS   |   Curve ±24 dB",labels,Justification::centred,2);
     }
     void mouseDown(const MouseEvent& ev)override{
