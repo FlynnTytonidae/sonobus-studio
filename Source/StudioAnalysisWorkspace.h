@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPLv3-or-later
 #pragma once
 #include "StudioVisualizer.h"
+#include "StudioEQEditor.h"
 #include "SonobusPluginProcessor.h"
 #if JUCE_ANDROID
 #include <deque>
@@ -36,6 +37,7 @@ public:
     ~NetworkPanel()override{stopTimer();}
     void setActive(bool b){if(active==b)return;active=b;baseline=false;if(b){refreshPeers();startTimer(period());}else stopTimer();}
     void setTheme(int t){theme=t;repaint();}
+    void setWall(bool b){wallMode=b;setCompact(b);title.setVisible(!b);resized();repaint();}
     void setCompact(bool b){
         if(compact==b)return;compact=b;
         for(auto* x:std::initializer_list<juce::Component*>{&peer,&metric,&window,&interval,&freeze,&clear})x->setVisible(!b);
@@ -43,6 +45,7 @@ public:
     }
     void resized()override{
         auto r=getLocalBounds().reduced(7);
+        if(wallMode){plot=getLocalBounds().reduced(2);summary={};return;}
         title.setBounds(r.removeFromTop(22));
         if(compact){summary=r.removeFromBottom(35);plot=r.reduced(2);return;}
         auto line=r.removeFromTop(32);peer.setBounds(line.removeFromLeft(line.getWidth()/2).reduced(2));metric.setBounds(line.reduced(2));
@@ -52,11 +55,11 @@ public:
     }
     void paint(juce::Graphics& g)override{
         using namespace juce;
-        auto pal=Panel::instrumentPalette(theme);
+        auto pal=wallMode?Panel::instrumentPalette(6):Panel::instrumentPalette(theme);
         g.setColour(pal.panel);g.fillRoundedRectangle(getLocalBounds().toFloat(),5);
         g.setColour(pal.edge);g.drawRoundedRectangle(getLocalBounds().toFloat().reduced(.5f),5,1);
         g.setColour(pal.base);g.fillRect(plot);
-        auto r=plot.toFloat().reduced(5);r.removeFromLeft(34);r.removeFromBottom(14);
+        auto r=plot.toFloat().reduced(5);if(!wallMode){r.removeFromLeft(34);r.removeFromBottom(14);}
         if(r.getWidth()<12||r.getHeight()<12)return;
         int m=jlimit(0,8,metric.getSelectedId()-1);
         int secs=window.getSelectedId()==1?15:window.getSelectedId()==3?120:60;
@@ -70,14 +73,14 @@ public:
         for(int i=0;i<=4;++i){
             float y=r.getBottom()-i*r.getHeight()/4;
             g.setColour(pal.edge.withAlpha(.35f));g.drawHorizontalLine((int)y,r.getX(),r.getRight());
-            g.setColour(Colours::lightgrey);g.drawText(String(axis*i/4,axis<10?1:0),Rectangle<float>(plot.getX(),y-6,33,12),Justification::centredRight);
+            if(!wallMode){g.setColour(Colours::lightgrey);g.drawText(String(axis*i/4,axis<10?1:0),Rectangle<float>(plot.getX(),y-6,33,12),Justification::centredRight);}
         }
         for(int i=0;i<=3;++i){
             float x=r.getX()+i*r.getWidth()/3;
             g.setColour(pal.edge.withAlpha(.35f));g.drawVerticalLine((int)x,r.getY(),r.getBottom());
         }
-        g.setColour(Colours::lightgrey);g.drawText("-"+String(secs)+"s",Rectangle<float>(r.getX(),r.getBottom(),45,14),Justification::centredLeft);
-        g.drawText("now",Rectangle<float>(r.getRight()-35,r.getBottom(),35,14),Justification::centredRight);
+        if(!wallMode){g.setColour(Colours::lightgrey);g.drawText("-"+String(secs)+"s",Rectangle<float>(r.getX(),r.getBottom(),45,14),Justification::centredLeft);
+        g.drawText("now",Rectangle<float>(r.getRight()-35,r.getBottom(),35,14),Justification::centredRight);}
         Path path;bool started=false;
         for(auto& x:history){
             if(x.t<now-secs)continue;
@@ -87,6 +90,7 @@ public:
         }
         g.setColour(pal.primary);g.strokePath(path,PathStrokeType(1.7f));
         if(!count){g.setColour(Colours::lightgrey);g.drawFittedText("No peer data yet",plot,Justification::centred,1);}
+        if(wallMode){g.setColour(pal.primary);g.drawRect(plot,1);g.setFont(10.f);g.drawText(metric.getText(),plot.reduced(5).removeFromTop(14),Justification::centredLeft);return;}
         auto s=summary;
         g.setColour(Colours::lightgrey);g.setFont(11.f);
         const String unit=m>=7?" kbps":m==6?" /s":" ms";
@@ -157,20 +161,20 @@ private:
     juce::Label title;juce::ComboBox peer,metric,window,interval;juce::TextButton freeze,clear;
     juce::Rectangle<int> plot,summary;
     std::vector<Peer> peers;std::deque<Sample> history;String selected,status;
-    bool active=false,baseline=false,compact=false;int theme=1;
+    bool active=false,baseline=false,compact=false,wallMode=false;int theme=1;
     int64_t lastRx=0,lastTx=0,lastDrop=0;double lastTime=0;
 };
 
 class Workspace final : public juce::Component {
 public:
-    explicit Workspace(SonobusAudioProcessor& p):network(p) {
+    explicit Workspace(SonobusAudioProcessor& p):network(p),eq(p) {
         using namespace juce;
         heading.setText("STUDIO  /  ANALYSIS",dontSendNotification);heading.setFont(18.f);addAndMakeVisible(heading);
         close.setButtonText("Mixer");close.onClick=[this]{if(onClose)onClose();};addAndMakeVisible(close);
         options.setButtonText("Options");options.setClickingTogglesState(true);options.onClick=[this]{resized();};addAndMakeVisible(options);
         focus.setButtonText("Focus");focus.setClickingTogglesState(true);focus.onClick=[this]{resized();view.setViewPosition(0,0);};addAndMakeVisible(focus);
-        const char* layouts[]={"Audio monitor","Network monitor","Dashboard: 2 + network","Dashboard: 4 + network","Dashboard: 4 audio"};
-        for(int i=0;i<5;++i)layout.addItem(layouts[i],i+1);
+        const char* layouts[]={"Audio monitor","Network monitor","Dashboard: 2 + network","Dashboard: 4 + network","Dashboard: 4 audio","Parametric EQ"};
+        for(int i=0;i<6;++i)layout.addItem(layouts[i],i+1);
         layout.setSelectedId(1,dontSendNotification);addAndMakeVisible(layout);
         const char* themes[]={"App theme","CRT green","Amber scope","Digital blue","Monochrome"};
         for(int i=0;i<5;++i)theme.addItem(themes[i],i+1);
@@ -183,6 +187,8 @@ public:
         view.setViewedComponent(&canvas,false);view.setScrollBarsShown(true,false);addAndMakeVisible(view);
         for(int i=0;i<4;++i){panels[i]=std::make_unique<Panel>(i,i+1);canvas.addChildComponent(panels[i].get());}
         canvas.addChildComponent(network);
+        addChildComponent(eq);
+        wall.setButtonText("Wall");wall.setClickingTogglesState(true);wall.onClick=[this]{if(onImmersive)onImmersive(wall.getToggleState());resized();view.setViewPosition(0,0);};addAndMakeVisible(wall);
         layout.onChange=[this]{updatePanels();view.setViewPosition(0,0);resized();saveOptions();};
         loadOptions();
         applyOptions();updatePanels();
@@ -190,7 +196,8 @@ public:
     }
     ~Workspace()override{destroying=true;for(auto& x:panels)if(x)x->setActive(false);network.setActive(false);view.setViewedComponent(nullptr,false);}
     std::function<void()> onClose;
-    void visibilityChanged()override{updatePanels();}
+    std::function<void(bool)> onImmersive;
+    void visibilityChanged()override{if(!isVisible()&&wall.getToggleState()){wall.setToggleState(false,juce::dontSendNotification);if(onImmersive)onImmersive(false);}updatePanels();}
     void parentHierarchyChanged()override{updatePanels();}
     bool keyPressed(const juce::KeyPress& key)override{
         if(key==juce::KeyPress::escapeKey){if(onClose)onClose();return true;}return false;
@@ -201,12 +208,42 @@ public:
     }
     void resized()override{
         using namespace juce;
-        auto r=getLocalBounds().reduced(6);
+        auto r=getLocalBounds().reduced(wall.getToggleState()?1:6);
+        bool isEQ=layout.getSelectedId()==6;
+        bool dense=wall.getToggleState()&&!isEQ;
+        if(dense){
+            heading.setVisible(false);close.setVisible(false);focus.setVisible(false);options.setVisible(false);layout.setVisible(false);
+            for(auto* x:std::initializer_list<Component*>{&theme,&speed,&range,&fill})x->setVisible(false);
+            wall.setButtonText("×");wall.setBounds(r.getRight()-28,r.getY(),28,25);
+            view.setBounds(r);view.setScrollBarsShown(false,false);
+            int ww=r.getWidth(),hh=r.getHeight(),count=audioCount();bool net=hasNetwork();
+            canvas.setSize(ww,hh);
+            for(int i=0;i<4;++i)if(panels[i])panels[i]->setWall(true,i);
+            network.setWall(true);
+            if(count==0)network.setBounds(0,0,ww,hh);
+            else if(count==1)panels[0]->setBounds(0,0,ww,hh);
+            else if(ww>=hh){
+                int aw=net?ww*3/4:ww;
+                if(count==4){int left=aw/3;panels[0]->setBounds(1,1,left-2,hh/2-2);panels[1]->setBounds(1,hh/2+1,left-2,hh-hh/2-2);panels[2]->setBounds(left+1,1,aw-left-2,hh*2/3-2);panels[3]->setBounds(left+1,hh*2/3+1,aw-left-2,hh-hh*2/3-2);}
+                else for(int i=0;i<count;++i)panels[i]->setBounds(i*aw/count+1,1,aw/count-2,hh-2);
+                if(net)network.setBounds(aw+1,1,ww-aw-2,hh-2);
+            }else{
+                int ah=net?hh*3/4:hh;
+                if(count==4){panels[0]->setBounds(1,1,ww/2-2,ah/3-2);panels[1]->setBounds(ww/2+1,1,ww-ww/2-2,ah/3-2);panels[2]->setBounds(1,ah/3+1,ww-2,ah/3-2);panels[3]->setBounds(1,ah*2/3+1,ww-2,ah-ah*2/3-2);}
+                else for(int i=0;i<count;++i)panels[i]->setBounds(1,i*ah/count+1,ww-2,ah/count-2);
+                if(net)network.setBounds(1,ah+1,ww-2,hh-ah-2);
+            }
+            wall.toFront(false);return;
+        }
+        heading.setVisible(true);close.setVisible(true);focus.setVisible(!isEQ);wall.setVisible(!isEQ);
+        wall.setButtonText("Wall");view.setScrollBarsShown(true,false);
+        for(int i=0;i<4;++i)if(panels[i])panels[i]->setWall(false,i);network.setWall(false);
         auto top=r.removeFromTop(36);
         close.setBounds(top.removeFromRight(58).reduced(2));
-        focus.setBounds(top.removeFromRight(54).reduced(2));
+        focus.setBounds(top.removeFromRight(49).reduced(2));
+        if(!isEQ)wall.setBounds(top.removeFromRight(43).reduced(2));
         heading.setBounds(top.reduced(3));
-        bool normal=!focus.getToggleState();
+        bool normal=isEQ||!focus.getToggleState();
         focus.setButtonText(normal?"Focus":"Edit");
         for(auto& panel:panels)if(panel)panel->setCompact(!normal);
         network.setCompact(!normal);
@@ -215,12 +252,13 @@ public:
             auto row=r.removeFromTop(34);
             options.setBounds(row.removeFromRight(74).reduced(2));layout.setBounds(row.reduced(2));
         }
-        bool show=normal&&options.getToggleState();
+        bool show=normal&&!isEQ&&options.getToggleState();
         for(auto* x:std::initializer_list<Component*>{&theme,&speed,&range,&fill})x->setVisible(show);
         if(show){
             auto row=r.removeFromTop(34);theme.setBounds(row.removeFromLeft(row.getWidth()/2).reduced(2));speed.setBounds(row.reduced(2));
             row=r.removeFromTop(32);range.setBounds(row.removeFromLeft(row.getWidth()/2).reduced(2));fill.setBounds(row.reduced(2));
         }
+        if(isEQ){eq.setBounds(r);return;}
         view.setBounds(r);
         int type=layout.getSelectedId(),count=audioCount(),w=jmax(100,view.getWidth()-view.getScrollBarThickness());
         bool net=hasNetwork();
@@ -253,7 +291,7 @@ private:
     void loadOptions(){
         auto f=optionsFile();if(!f.existsAsFile())return;
         auto a=juce::StringArray::fromLines(f.loadFileAsString());if(a.size()<5)return;
-        layout.setSelectedId(juce::jlimit(1,5,a[0].getIntValue()),juce::dontSendNotification);
+        layout.setSelectedId(juce::jlimit(1,6,a[0].getIntValue()),juce::dontSendNotification);
         theme.setSelectedId(juce::jlimit(1,5,a[1].getIntValue()),juce::dontSendNotification);
         speed.setSelectedId(juce::jlimit(1,3,a[2].getIntValue()),juce::dontSendNotification);
         range.setSelectedId(juce::jlimit(1,3,a[3].getIntValue()),juce::dontSendNotification);
@@ -263,12 +301,13 @@ private:
         using juce::String;
         optionsFile().replaceWithText(String(layout.getSelectedId())+"\n"+String(theme.getSelectedId())+"\n"+String(speed.getSelectedId())+"\n"+String(range.getSelectedId())+"\n"+String(fill.getToggleState()?1:0));
     }
-    int audioCount()const{int t=layout.getSelectedId();return t==1?1:t==2?0:t==3?2:4;}
+    int audioCount()const{int t=layout.getSelectedId();return t==1?1:t==2||t==6?0:t==3?2:4;}
     bool hasNetwork()const{int t=layout.getSelectedId();return t==2||t==3||t==4;}
     void updatePanels(){
         if(destroying||!panels[0])return;
         for(int i=0;i<4;++i)if(panels[i]){bool show=i<audioCount();panels[i]->setVisible(show);panels[i]->setActive(isShowing()&&show);}
         network.setVisible(hasNetwork());network.setActive(isShowing()&&hasNetwork());
+        bool isEQ=layout.getSelectedId()==6;view.setVisible(!isEQ);eq.setVisible(isEQ);eq.setActive(isShowing()&&isEQ);
     }
     void applyOptions(){
         int hz=speed.getSelectedId()==1?10:speed.getSelectedId()==3?40:25;
@@ -278,10 +317,11 @@ private:
     }
     bool destroying=false;
     juce::Label heading;
-    juce::TextButton close,options,focus;juce::ComboBox layout,theme,speed,range;juce::ToggleButton fill;
+    juce::TextButton close,options,focus,wall;juce::ComboBox layout,theme,speed,range;juce::ToggleButton fill;
     juce::Component canvas;juce::Viewport view;
     std::array<std::unique_ptr<Panel>,4> panels;
     NetworkPanel network;
+    StudioEQ::Editor eq;
 };
 }
 #endif

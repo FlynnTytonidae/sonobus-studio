@@ -344,6 +344,20 @@ public class SonoBusActivity   extends Activity
         StudioPhoneCapture.compressor = (flags & 8) != 0;
     }
 
+    private boolean studioAnalysisFull=false;
+    public final void studioAnalysisImmersive(int value) {
+        runOnUiThread(() -> {
+            studioAnalysisFull=value!=0;
+            android.view.View decor=getWindow().getDecorView();
+            if(android.os.Build.VERSION.SDK_INT>=30){
+                android.view.WindowInsetsController ctl=getWindow().getInsetsController();
+                if(ctl!=null){
+                    if(studioAnalysisFull){ctl.setSystemBarsBehavior(android.view.WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);ctl.hide(android.view.WindowInsets.Type.systemBars());}
+                    else ctl.show(android.view.WindowInsets.Type.systemBars());
+                }
+            }else decor.setSystemUiVisibility(studioAnalysisFull?5894:0);
+        });
+    }
     public final void studioPhoneCommand(int command) {
         runOnUiThread(() -> {
             if (isFinishing() || isDestroyed()) return;
@@ -479,6 +493,7 @@ public class SonoBusActivity   extends Activity
     @Override
     public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
+        if(hasFocus && studioAnalysisFull)studioAnalysisImmersive(1);
         if (hasFocus) scheduleStudioPermissions(900);
         else if (!studioManualPermission) studioPermissionHandler.removeCallbacks(studioPermissionPrompt);
     }

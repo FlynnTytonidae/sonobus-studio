@@ -247,6 +247,9 @@ enum {
 
 
 struct SonobusAudioProcessor::RemotePeer {
+#if JUCE_ANDROID
+    StudioEQ::Bank studioLocalEQ;
+#endif
     RemotePeer(EndpointState * ep = 0, int id_=0, aoo::isink::pointer oursink_ = 0, aoo::isource::pointer oursource_ = 0) : endpoint(ep), 
         ourId(id_), 
         oursink(std::move(oursink_)), oursource(std::move(oursource_))
@@ -5599,6 +5602,28 @@ void  SonobusAudioProcessor::resetRemotePeerPacketStats(int index)
 }
 
 
+#if JUCE_ANDROID
+String SonobusAudioProcessor::getStudioPeerEQKey(int index) const {
+    const ScopedReadLock sl(mCoreLock);
+    if(index<0||index>=mRemotePeers.size())return {};
+    auto* r=mRemotePeers.getUnchecked(index);
+    return String(r->ourId)+"|"+String(r->endpoint->ipaddr)+":"+String(r->endpoint->port);
+}
+bool SonobusAudioProcessor::getStudioPeerEQ(int index,const String& key,StudioEQ::Settings& settings,bool& enabled) const {
+    const ScopedReadLock sl(mCoreLock);
+    if(index<0||index>=mRemotePeers.size())return false;
+    auto* r=mRemotePeers.getUnchecked(index);
+    if(key!=String(r->ourId)+"|"+String(r->endpoint->ipaddr)+":"+String(r->endpoint->port))return false;
+    settings=r->studioLocalEQ.get();enabled=r->studioLocalEQ.enabled();return true;
+}
+bool SonobusAudioProcessor::setStudioPeerEQ(int index,const String& key,StudioEQ::Settings settings,bool enabled) {
+    const ScopedReadLock sl(mCoreLock);
+    if(index<0||index>=mRemotePeers.size())return false;
+    auto* r=mRemotePeers.getUnchecked(index);
+    if(key!=String(r->ourId)+"|"+String(r->endpoint->ipaddr)+":"+String(r->endpoint->port))return false;
+    r->studioLocalEQ.set(settings,enabled);return true;
+}
+#endif
 bool SonobusAudioProcessor::getRemotePeerLatencyInfo(int index, LatencyInfo & retinfo) const
 {
     const ScopedReadLock sl (mCoreLock);        
@@ -7054,6 +7079,9 @@ void SonobusAudioProcessor::prepareToPlay (double sampleRate, int samplesPerBloc
 #if JUCE_ANDROID
     studioPhoneMeterSource.resize(2, meterRmsWindow);
     studioPhoneBuffer.setSize(2, jmax(8192, samplesPerBlock));
+    studioPhoneEQBuffer.setSize(2,jmax(8192,samplesPerBlock));
+    studioPeerEQBuffer.setSize(64,jmax(8192,samplesPerBlock));
+    studioMicEQ.reset();studioPhoneEQ.reset();studioReceiveEQ.reset();
 #endif
 
     if (sendMeterSource.getNumChannels() < realsendchans) {
@@ -7564,6 +7592,10 @@ void SonobusAudioProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer
         }
     }
 
+#if JUCE_ANDROID
+    // Microphone only, before file/metronome/soundboard/phone sources.
+    studioMicEQ.process(sendWorkBuffer,numSamples,sendPanChannels,getSampleRate());
+#endif
     // MAIN EFFECTS BUS
     bool mainReverbEnabled = mMainReverbEnabled.get();
     bool doreverb = mainReverbEnabled || mLastMainReverbEnabled;
@@ -7801,7 +7833,13 @@ void SonobusAudioProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer
         phone.render(studioPhoneBuffer, numSamples, getSampleRate());
         studioPhoneMeterSource.measureBlock(studioPhoneBuffer, 0, numSamples);
         StudioVisualizer::Tap::instance().push(2,studioPhoneBuffer,numSamples,getSampleRate(),2);
-        if (!mMainSendMute.get()) phone.sendTo(studioPhoneBuffer, sendWorkBuffer, numSamples, sendPanChannels);
+        const AudioBuffer<float>* phoneSend=&studioPhoneBuffer;
+        if(studioPhoneEQ.needsProcess() && studioPhoneEQBuffer.getNumSamples()>=numSamples){
+            for(int ch=0;ch<2;++ch)studioPhoneEQBuffer.copyFrom(ch,0,studioPhoneBuffer,ch,0,numSamples);
+            studioPhoneEQ.process(studioPhoneEQBuffer,numSamples,2,getSampleRate());
+            phoneSend=&studioPhoneEQBuffer;
+        }
+        if (!mMainSendMute.get()) phone.sendTo(*phoneSend, sendWorkBuffer, numSamples, sendPanChannels);
     }
 #endif
 
@@ -7973,6 +8011,16 @@ void SonobusAudioProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer
             tgain *= usegain; // handles main solo
 
 
+            auto* localPeerBuffer=&remote->workBuffer;
+#if JUCE_ANDROID
+            if(remote->studioLocalEQ.needsProcess() && remote->recvChannels>0 &&
+                remote->workBuffer.getNumChannels()>=remote->recvChannels &&
+                studioPeerEQBuffer.getNumChannels()>=remote->recvChannels && studioPeerEQBuffer.getNumSamples()>=numSamples){
+                for(int ch=0;ch<remote->recvChannels;++ch)studioPeerEQBuffer.copyFrom(ch,0,remote->workBuffer,ch,0,numSamples);
+                remote->studioLocalEQ.process(studioPeerEQBuffer,numSamples,remote->recvChannels,getSampleRate());
+                localPeerBuffer=&studioPeerEQBuffer;
+            }
+#endif
             for (auto i = 0; i < remote->numChanGroups; ++i)
             {
                 // apply solo muting to the gain here
@@ -7980,10 +8028,10 @@ void SonobusAudioProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer
                 // todo change dest ch target
                 int dstch = remote->chanGroups[i].params.panDestStartIndex;
                 int dstcnt = jmin(totalOutputChannels, remote->chanGroups[i].params.panDestChannels);
-                remote->chanGroups[i].processPan(remote->workBuffer, remote->chanGroups[i].params.chanStartIndex, tempBuffer, dstch, dstcnt, numSamples, adjgain);
+                remote->chanGroups[i].processPan(*localPeerBuffer, remote->chanGroups[i].params.chanStartIndex, tempBuffer, dstch, dstcnt, numSamples, adjgain);
 
                 if (doreverb) {
-                    remote->chanGroups[i].processReverbSend(remote->workBuffer, remote->chanGroups[i].params.chanStartIndex, remote->chanGroups[i].params.numChannels, mainFxBuffer, 0, fxchannels, numSamples, mainReverbEnabled, false, adjgain);
+                    remote->chanGroups[i].processReverbSend(*localPeerBuffer, remote->chanGroups[i].params.chanStartIndex, remote->chanGroups[i].params.numChannels, mainFxBuffer, 0, fxchannels, numSamples, mainReverbEnabled, false, adjgain);
                 }
 
             }
@@ -8174,6 +8222,7 @@ void SonobusAudioProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer
     
     // add from tempBuffer (audio from remote peers)
 #if JUCE_ANDROID
+    studioReceiveEQ.process(tempBuffer,numSamples,totalOutputChannels,getSampleRate());
     StudioVisualizer::Tap::instance().push(4,tempBuffer,numSamples,getSampleRate(),totalOutputChannels);
 #endif
     for (int channel = 0; channel < totalOutputChannels; ++channel) {

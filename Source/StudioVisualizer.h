@@ -47,12 +47,14 @@ public:
     }
     static StudioAppearance::Palette instrumentPalette(int id) {
         using juce::Colour;
+        if(id==6)return {Colour(0xff000000),Colour(0xff000000),Colour(0xff245b66),Colour(0xff00eaff),Colour(0xffe700dc)};
         if(id==2)return {Colour(0xff07120b),Colour(0xff122219),Colour(0xff416a47),Colour(0xff83f08b),Colour(0xffc9e887)};
         if(id==3)return {Colour(0xff140e08),Colour(0xff292016),Colour(0xff6f5536),Colour(0xffffc16c),Colour(0xffe6e0b7)};
         if(id==4)return {Colour(0xff070c16),Colour(0xff182336),Colour(0xff465e80),Colour(0xff64c8ff),Colour(0xffd08ef6)};
         if(id==5)return {Colour(0xff090909),Colour(0xff202020),Colour(0xff686868),Colour(0xffeeeeee),Colour(0xffaaaaaa)};
         auto p=StudioAppearance::palette(StudioAppearance::active().theme);p.primary=StudioAppearance::accent(StudioAppearance::active());return p;
     }
+    void setWall(bool b,int index){wallMode=b;wallIndex=index;setCompact(b);title.setVisible(!b);resized();repaint();}
     void setCompact(bool b) {
         if(compact==b)return;compact=b;
         for(auto* x:std::initializer_list<juce::Component*>{&source,&mode,&freeze,&clear})x->setVisible(!b);
@@ -61,6 +63,7 @@ public:
     }
     void resized() override {
         auto r=getLocalBounds().reduced(compact?4:7);
+        if(wallMode){plot=getLocalBounds().reduced(1);readout={};return;}
         title.setBounds(r.removeFromTop(compact?20:26));
         if(compact){readout=r.removeFromBottom(17);plot=r.reduced(1);return;}
         auto controls=r.removeFromTop(33);
@@ -74,14 +77,15 @@ public:
     }
     void paint(juce::Graphics& g) override {
         using namespace juce;
-        auto pal=instrumentPalette(plotTheme);
+        auto pal=instrumentPalette(wallMode?6:plotTheme);
+        if(wallMode&&wallIndex%2){pal.primary=Colour(0xffe700dc);pal.edge=Colour(0xff6b2166);pal.secondary=Colour(0xffffad42);}
         const auto accent=pal.primary;
         g.setColour(pal.panel);g.fillRoundedRectangle(getLocalBounds().toFloat(),5);
         g.setColour(pal.edge.withAlpha(.75f));g.drawRoundedRectangle(getLocalBounds().toFloat().reduced(.5f),5,1);
         g.setColour(pal.base);g.fillRect(plot);
         auto r=plot.toFloat().reduced(2);
         if(r.getWidth()<60||r.getHeight()<40)return;
-        auto inner=r.reduced(compact?3:8,compact?5:10);inner.removeFromLeft(compact?24:30);inner.removeFromBottom(15);
+        auto inner=r.reduced(compact?3:8,compact?5:10);if(!wallMode){inner.removeFromLeft(compact?24:30);inner.removeFromBottom(15);}
         if(inner.getWidth()<20||inner.getHeight()<20)return;
         g.setFont(compact?9.f:10.f);
         int m=mode.getSelectedId();
@@ -92,14 +96,14 @@ public:
                 if(f>high)continue;
                 float x=xFor(f);
                 g.setColour(pal.edge.withAlpha(.35f));g.drawVerticalLine((int)x,inner.getY(),inner.getBottom());
-                g.setColour(Colours::lightgrey);g.drawText(f>=1000?String((int)(f/1000))+"k":String((int)f),
-                    Rectangle<float>(x-14,inner.getBottom()+2,28,12),Justification::centred);
+                if(!wallMode){g.setColour(Colours::lightgrey);g.drawText(f>=1000?String((int)(f/1000))+"k":String((int)f),
+                    Rectangle<float>(x-14,inner.getBottom()+2,28,12),Justification::centred);}
             }
             if(m==1) {
                 for(int db=floorDb;db<=0;db+=(-floorDb/3)){
                     float y=inner.getBottom()-inner.getHeight()*(db-floorDb)/float(-floorDb);
                     g.setColour(pal.edge.withAlpha(.35f));g.drawHorizontalLine((int)y,inner.getX(),inner.getRight());
-                    g.setColour(Colours::lightgrey);g.drawText(String(db),Rectangle<float>(r.getX(),y-6,32,12),Justification::centredRight);
+                    if(!wallMode){g.setColour(Colours::lightgrey);g.drawText(String(db),Rectangle<float>(r.getX(),y-6,32,12),Justification::centredRight);}
                 }
                 Path path;
                 for(int x=0;x<=(int)inner.getWidth();++x){
@@ -107,7 +111,7 @@ public:
                     float y=inner.getBottom()-inner.getHeight()*jlimit(0.f,1.f,(dbAt(f)-floorDb)/float(-floorDb));
                     if(x==0)path.startNewSubPath(inner.getX(),y);else path.lineTo(inner.getX()+x,y);
                 }
-                if(filledCurve){auto area=path;area.lineTo(inner.getRight(),inner.getBottom());area.lineTo(inner.getX(),inner.getBottom());area.closeSubPath();g.setColour(accent.withAlpha(.17f));g.fillPath(area);}
+                if(filledCurve||wallMode){auto area=path;area.lineTo(inner.getRight(),inner.getBottom());area.lineTo(inner.getX(),inner.getBottom());area.closeSubPath();g.setColour(accent.withAlpha(wallMode?.55f:.17f));g.fillPath(area);}
                 g.setColour(accent);g.strokePath(path,PathStrokeType(1.6f));
             }else{
                 g.drawImage(waterfall,(int)inner.getX(),(int)inner.getY(),(int)inner.getWidth(),(int)inner.getHeight(),0,0,W,H);
@@ -149,7 +153,8 @@ public:
             g.drawText("M",Rectangle<float>(centre.x-8,square.getY(),16,13),Justification::centred);
             g.drawText("S",Rectangle<float>(square.getRight()-14,centre.y-7,14,14),Justification::centred);
         }
-        g.setColour(pal.edge);g.drawRect(plot,1);
+        g.setColour(wallMode?accent.withAlpha(.65f):pal.edge);g.drawRect(plot,1);
+        if(wallMode){g.setColour(accent.withAlpha(.8f));g.setFont(9.f);g.drawFittedText(mode.getText(),plot.reduced(5).removeFromTop(13),Justification::centredLeft,1);return;}
         g.setColour(Colours::lightgrey);g.setFont(compact?9.f:11.f);
         String stats="Peak "+String(peak,1)+" dBFS  |  RMS "+String(rms,1)+" dBFS";
         if(compact)stats=String(peak,1)+" / "+String(rms,1)+" dBFS";
@@ -209,7 +214,7 @@ private:
                 for(int x=0;x<W;++x){
                     float f=20.f*std::pow(jmin(20000.f,rate*.5f)/20.f,float(x)/(W-1));
                     float v=jlimit(0.f,1.f,(dbAt(f)-floorDb)/float(-floorDb));
-                    auto pal=instrumentPalette(plotTheme);
+                    auto pal=instrumentPalette(wallMode?6:plotTheme);if(wallMode&&wallIndex%2)pal.primary=Colour(0xffe700dc);
                     auto c=v<.65f?pal.base.interpolatedWith(pal.primary,v/.65f):pal.primary.interpolatedWith(Colour(0xffffe9aa),(v-.65f)/.35f);
                     waterfall.setPixelAt(x,0,c);
                 }
@@ -227,7 +232,7 @@ private:
     std::array<std::complex<float>,N> fftL{},fftR{};
     uint32_t token=0;
     int slot=0,plotTheme=1,refresh=25,floorDb=-90;
-    bool active=false,filledCurve=true,compact=false;
+    bool active=false,filledCurve=true,compact=false,wallMode=false;int wallIndex=0;
     int pos=0,filled=0,emptyTicks=0;
     float rate=48000,peak=-90,rms=-90,correlation=0;
 };

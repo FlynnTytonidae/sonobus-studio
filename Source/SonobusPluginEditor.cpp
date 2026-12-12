@@ -800,6 +800,13 @@ SonobusAudioProcessorEditor::SonobusAudioProcessorEditor (SonobusAudioProcessor&
         if(!mStudioAnalysis) {
             auto workspace=std::make_unique<StudioVisualizer::Workspace>(processor);
             workspace->onClose=[this] {if(mStudioAnalysis)mStudioAnalysis->setVisible(false);};
+            workspace->onImmersive=[](bool enabled){
+                juce::LocalRef<jobject> activity(juce::getMainActivity());
+                if(activity!=nullptr){auto* env=juce::getEnv();juce::LocalRef<jclass> cls(env->GetObjectClass(activity.get()));
+                    auto method=env->GetMethodID(cls.get(),"studioAnalysisImmersive","(I)V");
+                    if(method!=nullptr)env->CallVoidMethod(activity.get(),method,(jint)(enabled?1:0));
+                    if(env->ExceptionCheck())env->ExceptionClear();}
+            };
             mStudioAnalysis=std::move(workspace);
             addChildComponent(mStudioAnalysis.get());
             mStudioAnalysis->setAlwaysOnTop(true);
