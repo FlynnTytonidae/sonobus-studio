@@ -675,6 +675,19 @@ public:
             studioNotificationTimerStarted = true;
             startTimer(1000);
         }
+        // If the capture was stopped or permission denied while backgrounded,
+        // restore the ordinary idle policy; never close an active capture.
+        if (studioInBackground && studioCaptureKeptAudio &&
+            !StudioPhoneAudio::instance().keepsAudioRunning() && mainWindow) {
+            studioCaptureKeptAudio=false;
+            if (auto* p=dynamic_cast<SonobusAudioProcessor*>(mainWindow->getAudioProcessor())) {
+                if (p->getNumberRemotePeers()==0 && !mainWindow->pluginHolder->isInterAppAudioConnected()) {
+                    mainWindow->getDeviceManager().closeAudioDevice();
+                    p->setPlayHead(nullptr);
+                    setAndroidForegroundServiceActive(false);
+                }
+            }
+        }
         updateStudioNotification();
 #endif
     }
@@ -741,13 +754,18 @@ public:
         DBG("suspended");
 #if JUCE_ANDROID
         studioInBackground = true;
+        studioCaptureKeptAudio = StudioPhoneAudio::instance().keepsAudioRunning();
 #endif
         if (mainWindow.get() != nullptr) {
             mainWindow->pluginHolder->savePluginState();
             mainWindow->pluginHolder->saveAudioDeviceState();
 
             if (auto * sonoproc = dynamic_cast<SonobusAudioProcessor*>(mainWindow->pluginHolder->processor.get())) {
-                if (sonoproc->getNumberRemotePeers() == 0 && !mainWindow->pluginHolder->isInterAppAudioConnected()) {
+                if (sonoproc->getNumberRemotePeers() == 0 && !mainWindow->pluginHolder->isInterAppAudioConnected()
+#if JUCE_ANDROID
+                    && !StudioPhoneAudio::instance().keepsAudioRunning()
+#endif
+                    ) {
                     // shutdown audio engine
                     DBG("no connections shutting down audio");
                     mainWindow->getDeviceManager().closeAudioDevice();
@@ -778,6 +796,7 @@ public:
 #if JUCE_ANDROID
     bool studioNotificationTimerStarted = false;
     bool studioInBackground = false;
+    bool studioCaptureKeptAudio = false;
     URL studioMediaURL;
     String studioMediaName;
 
@@ -850,7 +869,9 @@ public:
                 p->leaveServerGroup(p->getCurrentJoinedGroup());
             else
                 p->disconnectFromServer();
-            if (studioInBackground) {
+            if (studioInBackground && StudioPhoneAudio::instance().keepsAudioRunning()) {
+                studioCaptureKeptAudio=true;
+            } else if (studioInBackground) {
                 mainWindow->getDeviceManager().closeAudioDevice();
                 p->setPlayHead(nullptr);
                 setAndroidForegroundServiceActive(false);
@@ -876,6 +897,7 @@ public:
     {
 #if JUCE_ANDROID
         studioInBackground = false;
+        studioCaptureKeptAudio = false;
 #endif
         Desktop::getInstance().setScreenSaverEnabled(false);
         
@@ -1070,7 +1092,13 @@ void JNICALL studioPhoneActiveJni (JNIEnv*, jobject, jboolean active)
 }
 void JNICALL studioNotificationActionJni (JNIEnv*, jobject, jint action, jlong value)
 {
-    // Route all actions through JUCE's message thread, not the audio callback.
+    // Capture consent can suspend the activity immediately. Set its hold
+    // synchronously before Java launches the system permission UI.
+    if (action == 91) {
+        StudioPhoneAudio::instance().setCapturePending(value != 0);
+        return;
+    }
+    // Route notification/navigation actions through JUCE's message thread.
     MessageManager::callAsync([action, value] {
         if (auto* app = dynamic_cast<SonobusStandaloneFilterApp*>(JUCEApplicationBase::getInstance()))
             app->handleStudioNotificationAction((int) action, (int64) value);

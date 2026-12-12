@@ -337,8 +337,8 @@ public class SonoBusService extends Service {
         if (!studioGroup.equals(group) || (studioSessionStart == 0 && !group.isEmpty())) {
             studioSessionStart = group.isEmpty() ? 0 : System.currentTimeMillis() - Math.max(0L, elapsedMs);
         }
-        if (!studioGroup.equals(group) && StudioPhoneCapture.running)
-            stopService(new Intent(this, StudioPhoneCapture.class));
+        // Capture is user-controlled, not a property of a call/group.
+        // Joining, leaving and reconnecting must retain the same projection.
         studioGroup = group;
         studioPeers = peers;
         studioMuted = muted;
@@ -380,7 +380,7 @@ public class SonoBusService extends Service {
             doStartForeground();
         }
         else {
-            stopService(new Intent(this, StudioPhoneCapture.class));
+            // The projection service owns its own foreground notification and lifetime.
             studioForeground = false;
             studioForegroundTypes = 0;
             refreshTiles();

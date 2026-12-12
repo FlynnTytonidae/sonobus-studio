@@ -12,6 +12,9 @@ public:
     static StudioPhoneAudio& instance() { static StudioPhoneAudio audio; return audio; }
     std::atomic<float> gain{1.0f}, monitor{0.0f};
     std::atomic<bool> sendEnabled{true}, muted{false};
+private:
+    std::atomic<bool> capturePending{false};
+public:
     std::atomic<int> effects{0}, destStart{0}, destCount{2};
     std::atomic<float> delayMs{0.0f};
     std::atomic<bool> delayEnabled{false};
@@ -31,9 +34,15 @@ public:
         int f=effects.load(); effects.store(p.enabled?f|8:f&~8);
     }
     bool isActive() const { return active.load(std::memory_order_acquire); }
+    void setCapturePending(bool on) { capturePending.store(on,std::memory_order_release); }
+    bool keepsAudioRunning() const {
+        return capturePending.load(std::memory_order_acquire)||isActive();
+    }
     void setActive(bool on) {
         active.store(on,std::memory_order_release);
         generation.fetch_add(1,std::memory_order_release);
+        // Publish the active state before clearing the permission/startup hold.
+        setCapturePending(false);
     }
     void push(const short* data,int frames) {
         if (!active.load(std::memory_order_acquire)) return;

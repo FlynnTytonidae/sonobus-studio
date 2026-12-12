@@ -34,11 +34,9 @@ public class StudioPhoneCapture extends Service {
             PendingIntent stop=PendingIntent.getService(this,700,new Intent(this,StudioPhoneCapture.class).setAction("stop"),PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
             Notification notification=new Notification.Builder(this,CHANNEL)
                     .setSmallIcon(R.drawable.ic_notify).setContentTitle("Sharing phone audio")
-                    .setContentText("Audio only · SonoBus Studio").setOngoing(true)
+                    .setContentText("Audio only · stays on until stopped").setOngoing(true)
                     .addAction(new Notification.Action.Builder(R.drawable.studio_hangup,"Stop sharing",stop).build()).build();
             startForeground(ID,notification,ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION);
-            SonoBusService call=SonoBusService.current();
-            if(call==null||!call.hasActiveGroup())throw new IllegalStateException("No active group");
             Intent data=intent.getParcelableExtra("projection");
             MediaProjectionManager manager=(MediaProjectionManager)getSystemService(MEDIA_PROJECTION_SERVICE);
             projection=manager.getMediaProjection(intent.getIntExtra("result",0),data);
@@ -69,7 +67,7 @@ public class StudioPhoneCapture extends Service {
             SonoBusActivity.setPhoneActive(true);
             final AudioRecord source=recorder;
             reader=new Thread(()->capture(source),"StudioPhoneAudio");reader.start();
-        }catch(Exception e){status="Could not share: "+e.getClass().getSimpleName();android.util.Log.w("SonoBus","Phone capture failed",e);stopSelf();}
+        }catch(Exception e){status="Could not share: "+e.getClass().getSimpleName();android.util.Log.w("SonoBus","Phone capture failed",e);SonoBusActivity.setPhoneActive(false);stopSelf();}
         return START_NOT_STICKY;
     }
     private void capture(AudioRecord source){

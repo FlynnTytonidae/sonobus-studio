@@ -391,7 +391,7 @@ public class SonoBusActivity   extends Activity
     public final void studioPhoneCommand(int command) {
         runOnUiThread(() -> {
             if (isFinishing() || isDestroyed()) return;
-            if (command == 4) { stopService(new Intent(this, StudioPhoneCapture.class)); return; }
+            if (command == 4) { stopService(new Intent(this, StudioPhoneCapture.class)); studioNotificationAction(91,0L); return; }
             if (StudioPhoneCapture.running || studioCapturePrompt) return;
             if (command == 2) { selectPhoneApps(); return; }
             if (command == 0 || command == 1) { phoneCaptureMode = command; requestPhoneCapture(); }
@@ -399,8 +399,8 @@ public class SonoBusActivity   extends Activity
     }
 
     private void requestPhoneCapture() {
-        if (Build.VERSION.SDK_INT < 29 || sbService == null || !sbService.hasActiveGroup()) {
-            Toast.makeText(this, "Join a group first (Android 10+).", Toast.LENGTH_LONG).show();
+        if (Build.VERSION.SDK_INT < 29) {
+            Toast.makeText(this, "Phone audio sharing requires Android 10 or later.", Toast.LENGTH_LONG).show();
             return;
         }
         if (phoneCaptureMode == 2 && phoneCaptureUids.length == 0) {
@@ -412,12 +412,16 @@ public class SonoBusActivity   extends Activity
             return;
         }
         studioCapturePrompt = true;
+        // Keep the native audio engine alive during Android's consent activity,
+        // even before any network connection or peer exists.
+        studioNotificationAction(91,1L);
         try {
             android.media.projection.MediaProjectionManager mgr =
                     (android.media.projection.MediaProjectionManager)getSystemService(MEDIA_PROJECTION_SERVICE);
             startActivityForResult(mgr.createScreenCaptureIntent(), PHONE_CAPTURE_REQUEST);
         } catch (RuntimeException e) {
             studioCapturePrompt = false;
+            studioNotificationAction(91,0L);
             Toast.makeText(this, "Unable to open Android audio sharing permission.", Toast.LENGTH_LONG).show();
         }
     }
@@ -427,7 +431,7 @@ public class SonoBusActivity   extends Activity
         super.onActivityResult(requestCode, resultCode, data);
         if (requestCode != PHONE_CAPTURE_REQUEST) return;
         studioCapturePrompt = false;
-        if (resultCode != RESULT_OK || data == null || sbService == null || !sbService.hasActiveGroup()) return;
+        if (resultCode != RESULT_OK || data == null) { studioNotificationAction(91,0L); return; }
         Intent service = new Intent(this, StudioPhoneCapture.class);
         service.putExtra("result", resultCode);
         service.putExtra("projection", data);
@@ -436,7 +440,7 @@ public class SonoBusActivity   extends Activity
         StudioPhoneCapture.gain = 1f;
         StudioPhoneCapture.muted = false;
         try { startForegroundService(service); }
-        catch (RuntimeException e) { Toast.makeText(this, "Audio sharing could not start.", Toast.LENGTH_LONG).show(); }
+        catch (RuntimeException e) { studioNotificationAction(91,0L); Toast.makeText(this, "Audio sharing could not start.", Toast.LENGTH_LONG).show(); }
     }
 
     private void selectPhoneApps() {
@@ -571,6 +575,9 @@ public class SonoBusActivity   extends Activity
 
         // call the native C++ class destructor
         studioPermissionHandler.removeCallbacks(studioPermissionPrompt);
+        // A destroyed activity has no native mixer to receive captured samples.
+        stopService(new Intent(this, StudioPhoneCapture.class));
+        studioNotificationAction(91,0L);
         if (studioActivity.get() == this) studioActivity.clear();
         if(Build.VERSION.SDK_INT>=33 && studioBackCallback!=null){getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback(studioBackCallback);studioBackCallback=null;}
         destroyNativeClass();
