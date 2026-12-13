@@ -28,7 +28,7 @@ inline Values preset(int n){
     }return v;
 }
 class Engine {
-    struct Line {std::vector<float> mem;int pos=0;float damp=0,low=0;};
+    struct Line {std::vector<float> mem;int pos=0,filled=0;float damp=0,low=0;};
 public:
     Engine(){set(defaults());}
     void set(const Values& v){for(int i=0;i<Count;++i)params[i].store(v[i],std::memory_order_relaxed);}
@@ -38,15 +38,31 @@ public:
     void prepare(double sampleRate){
         sr=jlimit(8000.,192000.,sampleRate);
         int n=(int)(sr*.32)+8;
-        for(auto& l:lines){l.mem.assign(n,0.f);l.pos=0;l.damp=l.low=0;}
-        for(auto& l:pre){l.mem.assign(n,0.f);l.pos=0;l.damp=l.low=0;}
-        smooth=get();phase=0;hp.fill(0);lp.fill(0);
+        for(auto& l:lines){l.mem.assign(n,0.f);l.pos=l.filled=0;l.damp=l.low=0;}
+        for(auto& l:pre){l.mem.assign(n,0.f);l.pos=l.filled=0;l.damp=l.low=0;}
+        smooth=get();phase=0;hp.fill(0);lp.fill(0);insertFade=0;
     }
-    void reset(){for(auto& l:lines){std::fill(l.mem.begin(),l.mem.end(),0.f);l.pos=0;l.damp=l.low=0;}for(auto& l:pre){std::fill(l.mem.begin(),l.mem.end(),0.f);l.pos=0;}hp.fill(0);lp.fill(0);phase=0;smooth=get();}
-    void process(AudioBuffer<float>& buffer,int n){
-        if(lines[0].mem.empty()||buffer.getNumChannels()<1||n<=0)return;
+    // Reset history in constant time; old ring data is inaccessible until overwritten.
+    void reset(){
+        for(auto& l:lines){l.pos=l.filled=0;l.damp=l.low=0;}
+        for(auto& l:pre){l.pos=l.filled=0;l.damp=l.low=0;}
+        hp.fill(0);lp.fill(0);phase=0;smooth=get();insertFade=0;
+    }
+    bool needsInsert()const{return enabled()||insertFade>0.f;}
+    void clearInsert(){if(insertFade>0.f)reset();}
+    void process(AudioBuffer<float>& buffer,int n){render(buffer,n,buffer.getNumChannels(),false);}
+    void processInsert(AudioBuffer<float>& buffer,int n,int channels){
+        if(!needsInsert())return;
+        render(buffer,n,channels,true);
+    }
+private:
+    void render(AudioBuffer<float>& buffer,int n,int channels,bool insert){
+        channels=jmin(channels,buffer.getNumChannels());
+        if(lines[0].mem.empty()||channels<1||n<=0)return;
         n=jmin(n,buffer.getNumSamples());auto target=get();
-        auto* l=buffer.getWritePointer(0);auto* r=buffer.getNumChannels()>1?buffer.getWritePointer(1):nullptr;
+        auto* l=buffer.getWritePointer(0);auto* r=channels>1?buffer.getWritePointer(1):nullptr;
+        const bool active=!insert||enabled();
+        const float fadeStep=1.f/((float)sr*.025f);
         const float s=(float)sr,pi=MathConstants<float>::pi;
         auto coeff=[&](float hz){return 1-std::exp(-2*pi*jlimit(10.f,s*.45f,hz)/s);};
         const float hpc=coeff(target[LowCut]),lpc=coeff(target[HighCut]),dampc=coeff(target[Damping]),crossc=coeff(target[Cross]);
@@ -75,15 +91,23 @@ public:
             float a=(y[0]-y[2]+y[4]-y[6])*.5f,b=(y[1]-y[3]+y[5]-y[7])*.5f;
             a=a*wet+early[0]*er;b=b*wet+early[1]*er;
             float mid=(a+b)*.5f,side=(a-b)*.5f*width;
-            l[i]=jlimit(-4.f,4.f,mid+side);if(r)r[i]=jlimit(-4.f,4.f,mid-side);
+            if(insert){
+                insertFade=jlimit(0.f,1.f,insertFade+(active?fadeStep:-fadeStep));
+                // Dry remains unity. Early and Wet are independent effect return levels.
+                l[i]=in[0]+insertFade*(r?mid+side:mid);
+                if(r)r[i]=in[1]+insertFade*(mid-side);
+            }else{
+                l[i]=jlimit(-4.f,4.f,mid+side);if(r)r[i]=jlimit(-4.f,4.f,mid-side);
+            }
         }
         phase=std::fmod(phaseEnd,2*pi);smooth=target;
+        if(insert&&!active&&insertFade<=0.f)reset();
     }
 private:
-    static float read(const Line& l,float delay){int n=(int)l.mem.size();float pos=l.pos-jlimit(1.f,float(n-2),delay);while(pos<0)pos+=n;int i=(int)pos;return l.mem[i]+(l.mem[(i+1)%n]-l.mem[i])*(pos-i);}
-    static void put(Line& l,float x){l.mem[l.pos]=std::isfinite(x)?x:0;if(++l.pos==(int)l.mem.size())l.pos=0;}
+    static float read(const Line& l,float delay){int n=(int)l.mem.size();float d=jlimit(1.f,float(n-2),delay);if(std::ceil(d)>l.filled)return 0.f;float pos=l.pos-d;while(pos<0)pos+=n;int i=(int)pos;float fraction=pos-i;return fraction==0.f?l.mem[i]:l.mem[i]+(l.mem[(i+1)%n]-l.mem[i])*fraction;}
+    static void put(Line& l,float x){l.mem[l.pos]=std::isfinite(x)?x:0;if(++l.pos==(int)l.mem.size())l.pos=0;l.filled=jmin((int)l.mem.size(),l.filled+1);}
     std::array<std::atomic<float>,Count> params{};std::atomic<bool> on{false};
-    std::array<Line,8> lines;std::array<Line,2> pre;std::array<float,2> hp{},lp{};Values smooth{};double sr=48000;float phase=0;
+    std::array<Line,8> lines;std::array<Line,2> pre;std::array<float,2> hp{},lp{};Values smooth{};double sr=48000;float phase=0,insertFade=0;
 };
 }
 #endif

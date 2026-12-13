@@ -287,7 +287,9 @@ public:
     bool setStudioPeerEQ(int index,const String& key,StudioEQ::Settings settings,bool enabled);
     String getStudioPeerEQKey(int index) const;
     uint64_t getStudioPeerAnalyzerId(int index,const String& key) const;
-    StudioReverb::Engine studioInputVerb,studioOutputVerb;
+    StudioReverb::Engine studioInputVerb,studioOutputVerb,studioPhoneVerb,studioMasterVerb;
+    bool getStudioPeerReverb(uint64_t id,StudioReverb::Values& values,bool& enabled,String& name) const;
+    bool setStudioPeerReverb(uint64_t id,const StudioReverb::Values& values,bool enabled);
     StudioDelay::Engine studioMicDelay,studioPhoneDelay,studioReceiveDelay;
 #endif
 

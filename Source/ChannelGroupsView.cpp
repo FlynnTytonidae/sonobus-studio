@@ -71,6 +71,15 @@ ChannelGroupEffectsView::ChannelGroupEffectsView(SonobusAudioProcessor& proc, bo
         if(peerMode&&key.isEmpty())return;
         StudioEQ::launch(studioEQHeader,processor,peerMode?4:1,key);
     };
+    effectsConcertina->addPanel(-1,&studioReverbRow,false);
+    effectsConcertina->setCustomPanelHeader(&studioReverbRow,&studioReverbHeader,false);
+    studioReverbHeader.onClick=[this]{
+        if(peerMode){
+            auto key=processor.getStudioPeerEQKey(peerIndex);
+            auto id=processor.getStudioPeerAnalyzerId(peerIndex,key);
+            if(id)StudioReverb::launch(studioReverbHeader,processor,StudioReverb::PeerInsert,id);
+        }else StudioReverb::launch(studioReverbHeader,processor,StudioReverb::MicSend);
+    };
     if(!peerMode){
         effectsConcertina->addPanel(-1,&studioDelayRow,false);
         effectsConcertina->setCustomPanelHeader(&studioDelayRow,&studioDelayHeader,false);
@@ -122,7 +131,7 @@ juce::Rectangle<int> ChannelGroupEffectsView::getMinimumContentBounds() const {
     defHeight = jmax(minbounds.getHeight(), minexpbounds.getHeight(), mineqbounds.getHeight(), jmax(minrevbounds.getHeight(), minprvbounds.getHeight())) + 5*headbounds.getHeight() + 8;
 
 #if JUCE_ANDROID
-    defHeight+=(peerMode?1:2)*headbounds.getHeight();
+    defHeight+=(peerMode?2:3)*headbounds.getHeight();
 #endif
     return Rectangle<int>(0,0,defWidth,defHeight);
 }
@@ -247,6 +256,7 @@ void ChannelGroupEffectsView::updateLayout()
     effectsConcertina->setPanelHeaderSize(&studioEQRow,mineqheadbounds.getHeight());
     effectsConcertina->setMaximumPanelSize(&studioEQRow,1);
     effectsConcertina->setPanelSize(&studioEQRow,0,false);
+    ++gcount;effectsConcertina->setPanelHeaderSize(&studioReverbRow,mineqheadbounds.getHeight());effectsConcertina->setMaximumPanelSize(&studioReverbRow,1);effectsConcertina->setPanelSize(&studioReverbRow,0,false);
     if(!peerMode){++gcount;effectsConcertina->setPanelHeaderSize(&studioDelayRow,mineqheadbounds.getHeight());effectsConcertina->setMaximumPanelSize(&studioDelayRow,1);effectsConcertina->setPanelSize(&studioDelayRow,0,false);}
 #endif
 
@@ -807,7 +817,7 @@ ChannelGroupReverbEffectsView::ChannelGroupReverbEffectsView(SonobusAudioProcess
     reverbView =  std::make_unique<ReverbView>(processor, true);
     reverbView->addListener(this);
 #if JUCE_ANDROID
-    addAndMakeVisible(studioVerbButton);studioVerbButton.onClick=[this]{StudioReverb::launch(studioVerbButton,processor,true);};
+    addAndMakeVisible(studioVerbButton);studioVerbButton.onClick=[this]{StudioReverb::launch(studioVerbButton,processor,StudioReverb::MicSend);};
 #endif
     //reverbSendView->addHeaderListener(this);
 
@@ -3509,6 +3519,7 @@ public:
         eqButton.setButtonText("Phone Audio Parametric EQ");
         eqButton.onClick=[this,&p]{StudioEQ::launch(eqButton,p,2);};addAndMakeVisible(eqButton);
         delayButton.setButtonText("Studio Delay / Stereo");delayButton.onClick=[this,&p]{StudioDelay::launch(delayButton,p,2);};addAndMakeVisible(delayButton);
+        reverbButton.setButtonText("Studio Reverb / Advanced");reverbButton.onClick=[this,&p]{StudioReverb::launch(reverbButton,p,StudioReverb::PhoneInsert);};addAndMakeVisible(reverbButton);
         auto& a = StudioPhoneAudio::instance();
         heading.setText("Phone Audio FX", dontSendNotification);
         heading.setFont(15.0f);
@@ -3539,7 +3550,7 @@ public:
         addAndMakeVisible(compressor);
         addAndMakeVisible(compressor.getHeaderComponent());
         setSize(jmax(300,compressor.getMinimumContentBounds().getWidth()+12),
-                30+6*34+compressor.getMinimumHeaderBounds().getHeight()+compressor.getMinimumContentBounds().getHeight()+16);
+                30+7*34+compressor.getMinimumHeaderBounds().getHeight()+compressor.getMinimumContentBounds().getHeight()+16);
     }
     ~PhoneEffectsPanel() override {
         compressor.removeListener(this);
@@ -3551,6 +3562,7 @@ public:
         for(auto* button:toggles) button->setBounds(r.removeFromTop(34));
         eqButton.setBounds(r.removeFromTop(34).reduced(1));
         delayButton.setBounds(r.removeFromTop(34).reduced(1));
+        reverbButton.setBounds(r.removeFromTop(34).reduced(1));
         compressor.getHeaderComponent()->setBounds(r.removeFromTop(compressor.getMinimumHeaderBounds().getHeight()));
         compressor.setBounds(r);
     }
@@ -3566,7 +3578,7 @@ private:
         onChanged();
     }
     Label heading;
-    TextButton eqButton,delayButton;
+    TextButton eqButton,delayButton,reverbButton;
     OwnedArray<ToggleButton> toggles;
     CompressorView compressor;
     std::function<void()> onChanged;

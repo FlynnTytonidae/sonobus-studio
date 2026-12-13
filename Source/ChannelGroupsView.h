@@ -92,6 +92,8 @@ protected:
     TextButton studioEQHeader {"Parametric EQ / 7-band"};
     Component studioDelayRow;
     TextButton studioDelayHeader {"Studio Delay / Stereo"};
+    Component studioReverbRow;
+    TextButton studioReverbHeader {"Studio Reverb / Advanced"};
 #endif
 
     std::unique_ptr<ReverbSendView> reverbSendView;

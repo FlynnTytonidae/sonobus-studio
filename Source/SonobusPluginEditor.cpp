@@ -1261,7 +1261,8 @@ SonobusAudioProcessorEditor::SonobusAudioProcessorEditor (SonobusAudioProcessor&
 #if JUCE_ANDROID
     mEffectsContainer->addAndMakeVisible(mStudioReceiveEQButton);
     mStudioReceiveEQButton.onClick=[this]{StudioEQ::launch(mStudioReceiveEQButton,processor,3);};
-    mEffectsContainer->addAndMakeVisible(mStudioOutputVerbButton);mStudioOutputVerbButton.onClick=[this]{StudioReverb::launch(mStudioOutputVerbButton,processor,false);};
+    mEffectsContainer->addAndMakeVisible(mStudioOutputVerbButton);mStudioOutputVerbButton.onClick=[this]{StudioReverb::launch(mStudioOutputVerbButton,processor,StudioReverb::SharedOutput);};
+    mEffectsContainer->addAndMakeVisible(mStudioMasterVerbButton);mStudioMasterVerbButton.onClick=[this]{StudioReverb::launch(mStudioMasterVerbButton,processor,StudioReverb::MasterInsert);};
     mEffectsContainer->addAndMakeVisible(mStudioReceiveDelayButton);mStudioReceiveDelayButton.onClick=[this]{StudioDelay::launch(mStudioReceiveDelayButton,processor,3);};
 #endif
     mEffectsContainer->addAndMakeVisible(mReverbTitleLabel.get());
@@ -3011,7 +3012,7 @@ void SonobusAudioProcessorEditor::showEffectsConfig(bool flag)
         const int defWidth = 260; 
         const int defHeight = 154
 #if JUCE_ANDROID
-            + 114
+            + 152
 #endif
             ;
 #else
@@ -3033,6 +3034,7 @@ void SonobusAudioProcessorEditor::showEffectsConfig(bool flag)
         mStudioReceiveDelayButton.setBounds(fxBounds.removeFromBottom(38).reduced(3));
         mStudioReceiveEQButton.setBounds(fxBounds.removeFromBottom(38).reduced(3));
         mStudioOutputVerbButton.setBounds(fxBounds.removeFromBottom(38).reduced(3));
+        mStudioMasterVerbButton.setBounds(fxBounds.removeFromBottom(38).reduced(3));
 #endif
         effectsBox.performLayout(fxBounds);
 
