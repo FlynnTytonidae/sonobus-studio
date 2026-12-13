@@ -18,6 +18,7 @@
 #include "EffectParams.h"
 #include "StudioParametricEQ.h"
 #include "StudioReverb.h"
+#include "StudioModulation.h"
 #include "StudioDelay.h"
 #include "ChannelGroup.h"
 
@@ -288,6 +289,9 @@ public:
     String getStudioPeerEQKey(int index) const;
     uint64_t getStudioPeerAnalyzerId(int index,const String& key) const;
     StudioReverb::Engine studioInputVerb,studioOutputVerb,studioPhoneVerb,studioMasterVerb;
+    StudioModulation::Engine studioMicMod,studioPhoneMod,studioMasterMod;
+    bool getStudioPeerModulation(uint64_t id,StudioModulation::Settings& settings,bool& enabled,String& name) const;
+    bool setStudioPeerModulation(uint64_t id,const StudioModulation::Settings& settings,bool enabled);
     bool getStudioPeerReverb(uint64_t id,StudioReverb::Values& values,bool& enabled,String& name) const;
     bool setStudioPeerReverb(uint64_t id,const StudioReverb::Values& values,bool enabled);
     StudioDelay::Engine studioMicDelay,studioPhoneDelay,studioReceiveDelay;

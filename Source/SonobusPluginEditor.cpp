@@ -7,6 +7,7 @@
 #include "StudioAnalysisWorkspace.h"
 #include "StudioEQEditor.h"
 #include "StudioReverbEditor.h"
+#include "StudioModulationEditor.h"
 #include "StudioDelayEditor.h"
 #include "SonobusPluginProcessor.h"
 #include "SonobusPluginEditor.h"
@@ -1262,6 +1263,7 @@ SonobusAudioProcessorEditor::SonobusAudioProcessorEditor (SonobusAudioProcessor&
     mEffectsContainer->addAndMakeVisible(mStudioReceiveEQButton);
     mStudioReceiveEQButton.onClick=[this]{StudioEQ::launch(mStudioReceiveEQButton,processor,3);};
     mEffectsContainer->addAndMakeVisible(mStudioOutputVerbButton);mStudioOutputVerbButton.onClick=[this]{StudioReverb::launch(mStudioOutputVerbButton,processor,StudioReverb::SharedOutput);};
+    mEffectsContainer->addAndMakeVisible(mStudioMasterModButton);mStudioMasterModButton.onClick=[this]{StudioModulation::launch(mStudioMasterModButton,processor,StudioModulation::Master);};
     mEffectsContainer->addAndMakeVisible(mStudioMasterVerbButton);mStudioMasterVerbButton.onClick=[this]{StudioReverb::launch(mStudioMasterVerbButton,processor,StudioReverb::MasterInsert);};
     mEffectsContainer->addAndMakeVisible(mStudioReceiveDelayButton);mStudioReceiveDelayButton.onClick=[this]{StudioDelay::launch(mStudioReceiveDelayButton,processor,3);};
 #endif
@@ -3012,7 +3014,7 @@ void SonobusAudioProcessorEditor::showEffectsConfig(bool flag)
         const int defWidth = 260; 
         const int defHeight = 154
 #if JUCE_ANDROID
-            + 152
+            + 190
 #endif
             ;
 #else
@@ -3035,6 +3037,7 @@ void SonobusAudioProcessorEditor::showEffectsConfig(bool flag)
         mStudioReceiveEQButton.setBounds(fxBounds.removeFromBottom(38).reduced(3));
         mStudioOutputVerbButton.setBounds(fxBounds.removeFromBottom(38).reduced(3));
         mStudioMasterVerbButton.setBounds(fxBounds.removeFromBottom(38).reduced(3));
+        mStudioMasterModButton.setBounds(fxBounds.removeFromBottom(38).reduced(3));
 #endif
         effectsBox.performLayout(fxBounds);
 

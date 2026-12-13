@@ -94,6 +94,8 @@ protected:
     TextButton studioDelayHeader {"Studio Delay / Stereo"};
     Component studioReverbRow;
     TextButton studioReverbHeader {"Studio Reverb / Advanced"};
+    Component studioModRow;
+    TextButton studioModHeader {"Studio Modulation"};
 #endif
 
     std::unique_ptr<ReverbSendView> reverbSendView;

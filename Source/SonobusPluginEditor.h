@@ -360,6 +360,7 @@ private:
     TextButton mStudioReceiveEQButton {"Receive parametric EQ"};
     TextButton mStudioOutputVerbButton {"Studio Reverb / Shared Send"};
     TextButton mStudioMasterVerbButton {"Studio Reverb / Master"};
+    TextButton mStudioMasterModButton {"Studio Modulation"};
     TextButton mStudioReceiveDelayButton {"Studio Delay / Stereo"};
 #endif
 
