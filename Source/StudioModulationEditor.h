@@ -30,6 +30,7 @@ public:
         footer.setFont(11.f);footer.setJustificationType(Justification::centred);footer.setText(target==Mic||target==Phone?"Send and local monitor share this effect.":"Local listening only.",dontSendNotification);addAndMakeVisible(footer);
         sync();if(!available)disablePeer();if(target==Peer)startTimerHz(2);
     }
+    void setRackReturn(std::function<void()> cb){close.setButtonText("Rack");close.onClick=std::move(cb);}
     void resized()override{
         auto r=getLocalBounds().reduced(8);auto row=r.removeFromTop(32);close.setBounds(row.removeFromRight(62).reduced(1));title.setBounds(row);
         row=r.removeFromTop(35);enabled.setBounds(row.removeFromLeft(row.getWidth()/2).reduced(2));presets.setBounds(row.reduced(2));

@@ -88,14 +88,8 @@ protected:
 
     std::unique_ptr<ParametricEqView> eqView;
 #if JUCE_ANDROID
-    Component studioEQRow;
-    TextButton studioEQHeader {"Parametric EQ / 7-band"};
-    Component studioDelayRow;
-    TextButton studioDelayHeader {"Studio Delay / Stereo"};
-    Component studioReverbRow;
-    TextButton studioReverbHeader {"Studio Reverb / Advanced"};
-    Component studioModRow;
-    TextButton studioModHeader {"Studio Modulation"};
+    Component studioRackRow;
+    TextButton studioRackHeader {"Studio FX Rack"};
 #endif
 
     std::unique_ptr<ReverbSendView> reverbSendView;

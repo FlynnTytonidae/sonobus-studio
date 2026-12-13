@@ -20,6 +20,7 @@
 #include "StudioReverb.h"
 #include "StudioModulation.h"
 #include "StudioDelay.h"
+#include "StudioRack.h"
 #include "ChannelGroup.h"
 
 #include "zitaRev.h"
@@ -295,6 +296,13 @@ public:
     bool getStudioPeerReverb(uint64_t id,StudioReverb::Values& values,bool& enabled,String& name) const;
     bool setStudioPeerReverb(uint64_t id,const StudioReverb::Values& values,bool enabled);
     StudioDelay::Engine studioMicDelay,studioPhoneDelay,studioReceiveDelay;
+    StudioReverb::Engine studioMicInsertVerb;
+    StudioRack::Order studioMicRack{StudioRack::Mic},studioPhoneRack{StudioRack::Phone},studioMasterRack{StudioRack::Master};
+    bool getStudioRack(int target,uint64_t id,StudioRack::Snapshot& out);
+    bool setStudioRackOrder(int target,uint64_t id,const StudioRack::Sequence& order);
+    bool setStudioRackEnabled(int target,uint64_t id,int effect,bool enabled);
+    bool getStudioPeerDelay(uint64_t id,StudioDelay::Settings& settings,bool& enabled,float& tempo,String& name) const;
+    bool setStudioPeerDelay(uint64_t id,const StudioDelay::Settings& settings,bool enabled);
 #endif
 
     int32_t handleSourceEvents(const aoo_event ** events, int32_t n, int32_t sourceId);

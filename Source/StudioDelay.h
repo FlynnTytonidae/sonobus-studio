@@ -46,6 +46,8 @@ public:
     }
     void enable(bool on){enabledFlag.store(on);}
     bool enabled()const{return enabledFlag.load();}
+    bool needsProcess()const{return enabled()||fade>0.f;}
+    void clear(){if(written>0||fade>0.f){resetHistory();fade=0;phase=0;lastChannels=0;}}
     float tempo()const{return bpm.load();}
     float delayMs(const Settings& s)const{return jlimit(1.f,4000.f,s.sync?60000.f/jlimit(30.f,300.f,bpm.load())*beats(s.division):s.v[TimeMs]);}
     void prepare(double rate){

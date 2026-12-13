@@ -357,11 +357,8 @@ private:
 
     std::unique_ptr<Component> mEffectsContainer;
 #if JUCE_ANDROID
-    TextButton mStudioReceiveEQButton {"Receive parametric EQ"};
     TextButton mStudioOutputVerbButton {"Studio Reverb / Shared Send"};
-    TextButton mStudioMasterVerbButton {"Studio Reverb / Master"};
-    TextButton mStudioMasterModButton {"Studio Modulation"};
-    TextButton mStudioReceiveDelayButton {"Studio Delay / Stereo"};
+    TextButton mStudioMasterRackButton {"Studio FX Rack / Master"};
 #endif
 
 

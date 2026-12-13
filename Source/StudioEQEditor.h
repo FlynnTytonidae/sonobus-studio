@@ -34,6 +34,7 @@ public:
         refreshTarget();load();
     }
     ~Editor()override{setActive(false);}
+    void setRackReturn(std::function<void()> cb){done.setButtonText("Rack");done.onClick=std::move(cb);}
     void setActive(bool on){
         if(active==on)return;active=on;
         if(on){refreshTarget();load();startTimerHz(20);}
@@ -109,7 +110,7 @@ private:
     void edited(){presets.setSelectedId(0,dontSendNotification);sync();commit();}
     void refreshTarget(){
         int i=findPeer();bool present=targetId!=4||i>=0;
-        String name=targetId==1?"Microphone / send":targetId==2?"Phone audio / send":targetId==3?"Output / receive":present?"Listen: "+p.getRemotePeerUserName(i):"Peer disconnected";
+        String name=targetId==1?"Microphone / send":targetId==2?"Phone audio / send":targetId==3?"Master output":present?"Listen: "+p.getRemotePeerUserName(i):"Peer disconnected";
         target.setText(name,dontSendNotification);target.setTooltip(name);
         bool changed=available!=present;available=present;
         for(auto* ctl:std::initializer_list<Component*>{&presets,&enabled,&resetButton,&bandSelect,&type,&freq})ctl->setEnabled(available);

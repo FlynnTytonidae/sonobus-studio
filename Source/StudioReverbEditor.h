@@ -4,12 +4,12 @@
 #include "StudioAppearance.h"
 #if JUCE_ANDROID
 namespace StudioReverb {
-enum Target { SharedOutput=0, MicSend=1, PhoneInsert=2, PeerInsert=3, MasterInsert=4 };
+enum Target { SharedOutput=0, MicSend=1, PhoneInsert=2, PeerInsert=3, MasterInsert=4, MicInsert=5 };
 class Panel final:public Component, private Timer {
 public:
     Panel(SonobusAudioProcessor& processor,int source,uint64_t id=0):p(processor),target(source),peerId(id){
         String peerName;available=readState(state,stateEnabled,peerName);
-        title.setText(target==MicSend?"STUDIO REVERB / INPUT SEND":target==SharedOutput?"STUDIO REVERB / SHARED SEND":target==PhoneInsert?"STUDIO REVERB / PHONE":target==MasterInsert?"STUDIO REVERB / MASTER":"REVERB / "+peerName,dontSendNotification);title.setFont(14.f);addAndMakeVisible(title);
+        title.setText(target==MicInsert?"STUDIO REVERB / MIC INSERT":target==MicSend?"STUDIO REVERB / INPUT SEND":target==SharedOutput?"STUDIO REVERB / SHARED SEND":target==PhoneInsert?"STUDIO REVERB / PHONE":target==MasterInsert?"STUDIO REVERB / MASTER":"REVERB / "+peerName,dontSendNotification);title.setFont(14.f);addAndMakeVisible(title);
         close.setButtonText("Close");close.onClick=[this]{if(auto* c=findParentComponentOfClass<CallOutBox>())c->dismiss();};addAndMakeVisible(close);
         advanced.setButtonText(target==MicSend||target==SharedOutput?"Studio engine":"Reverb enabled");advanced.setToggleState(stateEnabled,dontSendNotification);advanced.onClick=[this]{stateEnabled=advanced.getToggleState();commit();};addAndMakeVisible(advanced);
         const char* names[]={"Default","Small Room","Vocal Plate","Concert Hall","Cathedral","Ambient","Podcast Room","Bathroom","Dark Chamber","Long Space"};
@@ -26,9 +26,10 @@ public:
             if(i==Decay||i==LowCut||i==HighCut||i==Damping||i==Cross)s.setSkewFactorFromMidPoint(std::sqrt(lo[i]*hi[i]));
             s.onValueChange=[this]{for(int k=0;k<Count;++k)state[k]=(float)knobs[k].getValue();presets.setSelectedId(0,dontSendNotification);commit();};addAndMakeVisible(s);
         }
-        footer.setText(target==MicSend?"Set Input Reverb Send in mic FX to hear the effect.":target==SharedOutput?"Uses the existing monitor reverb sends.":target==PhoneInsert?"Applies to shared audio and SonoBus phone monitor.":target==MasterInsert?"Entire local mix only. No effect on transmission.":"Local listening only. Other users are unaffected.",dontSendNotification);footer.setFont(11.f);footer.setJustificationType(Justification::centred);addAndMakeVisible(footer);
+        footer.setText(target==MicInsert?"Applies to microphone send and monitor.":target==MicSend?"Set Input Reverb Send in mic FX to hear the effect.":target==SharedOutput?"Uses the existing monitor reverb sends.":target==PhoneInsert?"Applies to shared audio and SonoBus phone monitor.":target==MasterInsert?"Entire local mix only. No effect on transmission.":"Local listening only. Other users are unaffected.",dontSendNotification);footer.setFont(11.f);footer.setJustificationType(Justification::centred);addAndMakeVisible(footer);
         if(!available)disablePeer();if(target==PeerInsert)startTimerHz(2);
     }
+    void setRackReturn(std::function<void()> cb){close.setButtonText("Rack");close.onClick=std::move(cb);}
     void sync(){for(int i=0;i<Count;++i)knobs[i].setValue(state[i],dontSendNotification);repaint();}
     void resized()override{
         auto r=getLocalBounds().reduced(8);auto top=r.removeFromTop(30);close.setBounds(top.removeFromRight(60));title.setBounds(top);
@@ -48,7 +49,7 @@ public:
     }
 private:
     Engine* bank(){
-        switch(target){case MicSend:return &p.studioInputVerb;case SharedOutput:return &p.studioOutputVerb;case PhoneInsert:return &p.studioPhoneVerb;case MasterInsert:return &p.studioMasterVerb;default:return nullptr;}
+        switch(target){case MicSend:return &p.studioInputVerb;case MicInsert:return &p.studioMicInsertVerb;case SharedOutput:return &p.studioOutputVerb;case PhoneInsert:return &p.studioPhoneVerb;case MasterInsert:return &p.studioMasterVerb;default:return nullptr;}
     }
     bool readState(Values& v,bool& on,String& name){
         if(auto* b=bank()){v=b->get();on=b->enabled();return true;}
