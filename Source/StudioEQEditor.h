@@ -8,7 +8,7 @@
 namespace StudioEQ {
 class Editor final : public Component, private Timer {
 public:
-    explicit Editor(SonobusAudioProcessor& proc,int sourceId,const String& key={}):p(proc),targetId(sourceId),peerKey(key){
+    explicit Editor(SonobusAudioProcessor& proc,int sourceId,const String& key={},uint64_t id=0):p(proc),targetId(sourceId),peerKey(key),peerId(id){
         addAndMakeVisible(target);addAndMakeVisible(presets);addAndMakeVisible(enabled);
         addAndMakeVisible(type);addAndMakeVisible(bandSelect);
         addAndMakeVisible(freq);addAndMakeVisible(gain);addAndMakeVisible(q);
@@ -103,7 +103,7 @@ private:
     float yAt(float db)const{return area().getY()+area().getHeight()*(24-jlimit(-24.f,24.f,db))/48.f;}
     static void setupSlider(Slider& s,double lo,double hi,double step,const String& suffix){s.setSliderStyle(Slider::RotaryHorizontalVerticalDrag);s.setTextBoxStyle(Slider::TextBoxBelow,false,75,17);s.setRange(lo,hi,step);s.setTextValueSuffix(suffix);}
     Bank* bank(){switch(targetId){case 1:return &p.studioMicEQ;case 2:return &p.studioPhoneEQ;case 3:return &p.studioReceiveEQ;default:return nullptr;}}
-    int findPeer()const{if(targetId!=4||peerKey.isEmpty())return -1;for(int i=0;i<p.getNumberRemotePeers();++i)if(p.getStudioPeerEQKey(i)==peerKey)return i;return -1;}
+    int findPeer()const{if(targetId!=4||peerKey.isEmpty())return -1;for(int i=0;i<p.getNumberRemotePeers();++i)if(p.getStudioPeerEQKey(i)==peerKey&&(!peerId||p.getStudioPeerAnalyzerId(i,peerKey)==peerId))return i;return -1;}
     void sync(){bandSelect.setSelectedId(selected+1,dontSendNotification);type.setSelectedId(a[selected].type+1,dontSendNotification);freq.setValue(a[selected].hz,dontSendNotification);gain.setValue(a[selected].db,dontSendNotification);q.setValue(a[selected].q,dontSendNotification);gain.setEnabled(available&&hasGain(a[selected]));q.setEnabled(available&&(a[selected].type==Bell||a[selected].type==HighPass||a[selected].type==LowPass||a[selected].type==Notch));repaint();}
     void load(){if(active)selectSpectrum();bool on=false;if(auto* b=bank()){a=b->get();on=b->enabled();}else{int i=findPeer();if(i<0||!p.getStudioPeerEQ(i,peerKey,a,on))a=flat();}enabled.setToggleState(on,dontSendNotification);presets.setSelectedId(0,dontSendNotification);sync();}
     void commit(){if(!available)return;if(auto* b=bank())b->set(a,enabled.getToggleState());else{int i=findPeer();if(i>=0)p.setStudioPeerEQ(i,peerKey,a,enabled.getToggleState());}}
@@ -140,7 +140,7 @@ private:
     }
     bool active=false;uint32_t token=0;int ticks=0,empty=0,spectrumPos=0,spectrumFilled=0;float fftRate=48000;
     std::array<float,fftN> samples{};std::array<float,fftN/2> spectrum{};std::array<std::complex<float>,fftN> fft{};
-    SonobusAudioProcessor& p;const int targetId;const String peerKey;bool available=true;Settings a=flat();
+    SonobusAudioProcessor& p;const int targetId;const String peerKey;const uint64_t peerId;bool available=true;Settings a=flat();
     Label target;ComboBox presets,type,bandSelect;ToggleButton enabled;TextButton resetButton,done;std::array<Label,3> controlLabels;Slider freq,gain,q;Rectangle<int> graph;int selected=3;bool dragging=false;
 };
 // Close the old mixer callout before opening an editor-owned EQ callout.

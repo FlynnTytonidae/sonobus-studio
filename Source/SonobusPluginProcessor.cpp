@@ -5631,6 +5631,22 @@ bool SonobusAudioProcessor::getStudioRack(int target,uint64_t id,StudioRack::Sna
         case Peer:{const ScopedReadLock sl(mCoreLock);for(auto* peer:mRemotePeers)if(id&&peer->studioAnalyzerId==id){read(out,peer->studioLocalRack,peer->studioLocalEQ,peer->studioLocalMod,peer->studioLocalDelay,peer->studioLocalVerb);out.name=peer->userName;return true;}break;}
     }return false;
 }
+bool SonobusAudioProcessor::getStudioRackChain(int target,uint64_t id,StudioRack::Chain& out){
+    switch(target){
+        case StudioRack::Mic:StudioRack::capture(out,studioMicRack,studioMicEQ,studioMicMod,studioMicDelay,studioMicInsertVerb);return true;
+        case StudioRack::Phone:StudioRack::capture(out,studioPhoneRack,studioPhoneEQ,studioPhoneMod,studioPhoneDelay,studioPhoneVerb);return true;
+        case StudioRack::Master:StudioRack::capture(out,studioMasterRack,studioReceiveEQ,studioMasterMod,studioReceiveDelay,studioMasterVerb);return true;
+        case StudioRack::Peer:{const ScopedReadLock sl(mCoreLock);for(auto* peer:mRemotePeers)if(id&&peer->studioAnalyzerId==id){StudioRack::capture(out,peer->studioLocalRack,peer->studioLocalEQ,peer->studioLocalMod,peer->studioLocalDelay,peer->studioLocalVerb);return true;}break;}
+    }return false;
+}
+bool SonobusAudioProcessor::applyStudioRackChain(int target,uint64_t id,const StudioRack::Chain& chain){
+    switch(target){
+        case StudioRack::Mic:return StudioRack::apply(chain,studioMicRack,studioMicEQ,studioMicMod,studioMicDelay,studioMicInsertVerb);
+        case StudioRack::Phone:return StudioRack::apply(chain,studioPhoneRack,studioPhoneEQ,studioPhoneMod,studioPhoneDelay,studioPhoneVerb);
+        case StudioRack::Master:return StudioRack::apply(chain,studioMasterRack,studioReceiveEQ,studioMasterMod,studioReceiveDelay,studioMasterVerb);
+        case StudioRack::Peer:{const ScopedReadLock sl(mCoreLock);for(auto* peer:mRemotePeers)if(id&&peer->studioAnalyzerId==id)return StudioRack::apply(chain,peer->studioLocalRack,peer->studioLocalEQ,peer->studioLocalMod,peer->studioLocalDelay,peer->studioLocalVerb);break;}
+    }return false;
+}
 bool SonobusAudioProcessor::setStudioRackOrder(int target,uint64_t id,const StudioRack::Sequence& order){
     switch(target){
         case StudioRack::Mic:return studioMicRack.set(order);

@@ -299,6 +299,8 @@ public:
     StudioReverb::Engine studioMicInsertVerb;
     StudioRack::Order studioMicRack{StudioRack::Mic},studioPhoneRack{StudioRack::Phone},studioMasterRack{StudioRack::Master};
     bool getStudioRack(int target,uint64_t id,StudioRack::Snapshot& out);
+    bool getStudioRackChain(int target,uint64_t id,StudioRack::Chain& out);
+    bool applyStudioRackChain(int target,uint64_t id,const StudioRack::Chain& chain);
     bool setStudioRackOrder(int target,uint64_t id,const StudioRack::Sequence& order);
     bool setStudioRackEnabled(int target,uint64_t id,int effect,bool enabled);
     bool getStudioPeerDelay(uint64_t id,StudioDelay::Settings& settings,bool& enabled,float& tempo,String& name) const;
