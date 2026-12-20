@@ -62,11 +62,13 @@ public:
     void prepare(double rate){
         sr=jlimit(8000.,192000.,rate);decimation=jmax(1,(int)std::round(sr/12000.));dsRate=(float)sr/decimation;
         size=(int)(sr*.18)+16;hop=jmax(16,(int)(sr*.012));base=(int)(sr*.045);
+        // Align the analysis window more closely with the delayed audio being corrected.
+        analysisDelay=(int)(sr*.020);
         for(auto& line:ring)line.assign(size,0.f);
         clear();
     }
     void clear(){
-        write=written=dsPos=dsFilled=dsTick=decCount=grainTick=0;decSum=dc=0;fade=voicing=correction=desired=ratioPeriod=0;ready=false;voiced=false;lastChannels=0;
+        write=written=dsPos=dsFilled=dsTick=decCount=grainTick=0;decSum=dc=0;fade=voicing=correction=desired=ratioPeriod=0;ratio=targetRatio=1;mixSmooth=0;misses=0;ready=false;voiced=false;lastChannels=0;
         heldTarget=-999.f;heldFrames=0;nextGrain=0;for(auto& g:grains)g={};
         meterHz.store(0);meterNote.store(0);meterTarget.store(0);meterCents.store(0);meterConfidence.store(0);
     }
@@ -76,13 +78,18 @@ public:
         if(lastChannels!=channels){clear();lastChannels=channels;}
         const auto s=get();const bool active=enabled();
         const float fs=(float)sr,pi=MathConstants<float>::pi;
-        const float fadeStep=1.f/(fs*.025f),voiceAlpha=1-std::exp(-1.f/(fs*.012f));
+        const float fadeStep=1.f/(fs*.025f),voiceAlpha=1-std::exp(-1.f/(fs*.018f));
+        const float mixAlpha=1-std::exp(-1.f/(fs*.012f));
+        const float mixTarget=jlimit(0.f,1.f,s.v[Mix]*.01f);
+        // Fast musical snap is retained, but the read clock never jumps.
+        const float retune=jlimit(2.5f,300.f,s.v[Retune])+s.v[Humanize]*.8f*jlimit(0.f,1.f,heldFrames/15.f);
+        const float ratioAlpha=1-std::exp(-1.f/(fs*retune*.001f));
         auto* l=b.getWritePointer(0);auto* r=channels>1?b.getWritePointer(1):nullptr;
-        float ratio=std::exp2(correction/12.f);
         for(int i=0;i<n;++i){
             float x[2]={l[i],r?r[i]:l[i]};
             for(int ch=0;ch<channels;++ch)ring[ch][write]=std::isfinite(x[ch])?x[ch]:0.f;
-            float mono=.5f*(x[0]+x[1]);if(!std::isfinite(mono))mono=0;
+            float mono=written>=analysisDelay?readMono(wrap(write-analysisDelay),channels):0.f;
+            if(!std::isfinite(mono))mono=0;
             dc+=.006f*(mono-dc);decSum+=mono-dc;
             if(++decCount>=decimation){
                 ds[dsPos]=decSum/decCount;dsPos=(dsPos+1)%Window;dsFilled=jmin(Window,dsFilled+1);decCount=0;decSum=0;
@@ -94,27 +101,26 @@ public:
             if(ready){
                 if(grainTick>=hop){
                     auto& old=grains[1-nextGrain];double nominal=wrap(write-base),at=nominal;
-                    // Match waveform phase to the surviving grain at the new overlap.
-                    if(ratioPeriod>2&&voiced){
-                        double delta=old.pos-nominal;if(delta>size*.5)delta-=size;if(delta<-size*.5)delta+=size;
-                        at=wrap(nominal+delta-std::round(delta/ratioPeriod)*ratioPeriod);
-                    }
+                    // Match actual waveform samples, not just the estimated period.
+                    // This also handles changes in pitch within the overlap window.
+                    if(ratioPeriod>2&&(voiced||voicing>.15f))
+                        at=alignedStart(old.pos,nominal,channels);
+                    // The new grain always starts at zero gain; the old one is
+                    // never repositioned while audible.
                     grains[nextGrain]={at,0};nextGrain=1-nextGrain;grainTick=0;
                 }
-                float retune=jlimit(1.f,300.f,s.v[Retune]);
-                // Humanize is most effective on sustained notes and small deviations.
-                retune+=s.v[Humanize]*.8f*jlimit(0.f,1.f,heldFrames/15.f);
-                if((i&15)==0){
-                    float a=1-std::exp(-16.f/(fs*retune*.001f));
-                    correction+=a*(desired-correction);
-                    ratio=std::exp2(jlimit(-14.f,14.f,correction)/12.f);
-                }
+                // Smooth the resampling ratio at every sample, independently of
+                // the audio callback size. Target notes can still snap immediately.
+                ratio+=ratioAlpha*(targetRatio-ratio);
+                mixSmooth+=mixAlpha*(mixTarget-mixSmooth);
                 voicing+=voiceAlpha*((voiced?1.f:0.f)-voicing);
                 fade=jlimit(0.f,1.f,fade+(active?fadeStep:-fadeStep));
                 float w0=std::sin(pi*jlimit(0.f,1.f,grains[0].age/(2.f*hop)));w0*=w0;
                 float w1=std::sin(pi*jlimit(0.f,1.f,grains[1].age/(2.f*hop)));w1*=w1;
                 float normal=jmax(.0001f,w0+w1);
-                float wet=jlimit(0.f,1.f,s.v[Mix]*.01f)*voicing*jlimit(0.f,1.f,std::abs(correction)*20.f);
+                // Keep the wet path continuous even when the correction passes through zero.
+                // Only voicing and the user's mix control crossfade to the delayed dry signal.
+                float wet=mixSmooth*voicing;
                 for(int ch=0;ch<channels;++ch){
                     float dry=read(ch,wrap(write-base)),shift=(w0*read(ch,grains[0].pos)+w1*read(ch,grains[1].pos))/normal;
                     float out=x[ch]+fade*((dry+(shift-dry)*wet)-x[ch]);
@@ -124,18 +130,52 @@ public:
             }
             if(++write==size)write=0;written=jmin(size,written+1);
         }
+        correction=12.f*std::log2(jmax(.01f,ratio));
         meterCents.store(correction*100.f,std::memory_order_relaxed);
         if(!active&&(!ready||fade<=0.f))clear();
     }
 private:
     double wrap(double p)const{while(p<0)p+=size;while(p>=size)p-=size;return p;}
     float read(int ch,double at)const{int i=(int)at;float f=(float)(at-i);return ring[ch][i]+(ring[ch][(i+1)%size]-ring[ch][i])*f;}
-    void unvoiced(){voiced=false;desired=0;heldTarget=-999;heldFrames=0;meterHz.store(0);meterNote.store(0);meterTarget.store(0);meterConfidence.store(0);}
+    float readMono(double at,int channels)const{return channels==1?read(0,at):.5f*(read(0,at)+read(1,at));}
+    double alignedStart(double old,double nominal,int channels)const{
+        // Search around the nominal delay (bounded to 8 ms). The predicted
+        // phase offset is a useful starting point, not an unconditional jump.
+        double delta=old-nominal;if(delta>size*.5)delta-=size;if(delta<-size*.5)delta+=size;
+        const double guess=delta-std::round(delta/ratioPeriod)*ratioPeriod;
+        const int span=jmin((int)(sr*.008),jmax(4,(int)std::ceil(ratioPeriod*.55f)));
+        const int stride=jmax(1,span/16);
+        const double spacing=jmax(1.,jmin(sr*.0005,(double)ratioPeriod/16.));
+        std::array<float,24> reference{};
+        float e0=0;
+        for(int k=0;k<24;++k){reference[k]=readMono(wrap(old+k*spacing*ratio),channels);e0+=reference[k]*reference[k];}
+        if(e0<1e-8f)return wrap(nominal+guess);
+        double bestOffset=guess;float best=-1e9f;
+        auto score=[&](double offset){
+            float dot=0,e=0;
+            for(int k=0;k<24;++k){float x=readMono(wrap(nominal+offset+k*spacing*ratio),channels);dot+=x*reference[k];e+=x*x;}
+            // A small energy/offset penalty avoids locking onto a quiet or distant cycle.
+            float value=dot/std::sqrt(jmax(1e-12f,e*e0))-.08f*std::abs(std::log(jmax(1e-8f,e)/e0))-.035f*(float)(std::abs(offset)/span);
+            if(value>best){best=value;bestOffset=offset;}
+        };
+        score(guess);
+        for(int off=-span;off<=span;off+=stride)score(off);
+        double center=bestOffset;
+        for(int off=-stride;off<=stride;++off)score(jlimit(-(double)span,(double)span,center+off));
+        return wrap(nominal+bestOffset);
+    }
+    void unvoiced(bool silence=false){
+        // A single ambiguous analysis frame between syllables must not reset
+        // the pitch ratio and immediately snap it back on the next frame.
+        if(!silence&&voiced&&++misses<2){meterConfidence.store(0);return;}
+        voiced=false;desired=0;targetRatio=1;heldTarget=-999;heldFrames=0;misses=0;
+        meterHz.store(0);meterNote.store(0);meterTarget.store(0);meterConfidence.store(0);
+    }
     void detect(const Settings& s){
         // Copy oldest-to-newest once, avoiding modulo operations in lag loop.
         for(int i=0;i<Window;++i)frame[i]=ds[(dsPos+i)%Window];
         float energy=0;for(int i=Window-Compare;i<Window;++i)energy+=frame[i]*frame[i];
-        if(energy/Compare<.000001f){unvoiced();return;}
+        if(energy/Compare<.000001f){unvoiced(true);return;}
         const float low[]={55,75,115},high[]={420,700,1050};
         int minLag=jlimit(2,MaxLag-2,(int)std::floor(dsRate/high[s.range]));
         int maxLag=jlimit(minLag+2,MaxLag,(int)std::ceil(dsRate/low[s.range]));
@@ -156,19 +196,21 @@ private:
         if(!std::isfinite(midi)){unvoiced();return;}
         float target=nearest(midi,s);
         // Note hysteresis reduces chattering at semitone boundaries.
-        if(s.v[Humanize]>0&&heldTarget>-100&&allowed((int)heldTarget,s)&&std::abs(midi-heldTarget)<=std::abs(midi-target)+s.v[Humanize]*.0025f)target=heldTarget;
+        if(heldTarget>-100&&allowed((int)heldTarget,s)&&std::abs(midi-heldTarget)<=std::abs(midi-target)+.10f+s.v[Humanize]*.0025f)target=heldTarget;
         if(target==heldTarget)heldFrames=jmin(1000,heldFrames+1);else heldFrames=0;
         heldTarget=target;float delta=target-midi;
         float strength=s.v[Strength]*.01f;
         strength*=1-s.v[Humanize]*.006f*jlimit(0.f,1.f,1.f-std::abs(delta)/.35f);
         desired=jlimit(-14.f,14.f,delta*strength+s.v[Transpose]);
-        ratioPeriod=(float)sr/hz;voiced=true;
+        targetRatio=std::exp2(desired/12.f);
+        ratioPeriod=(float)sr/hz;voiced=true;misses=0;
         meterHz.store(hz);meterNote.store(midi);meterTarget.store(target+s.v[Transpose]);meterConfidence.store(1-quality);
     }
     std::array<std::atomic<float>,Count> params{};std::atomic<int> root{0},scale{Chromatic},range{1},custom{4095};std::atomic<bool> on{false};
     std::atomic<float> meterHz{0},meterNote{0},meterTarget{0},meterCents{0},meterConfidence{0};
     std::array<std::vector<float>,2> ring;std::array<float,Window> ds{},frame{};std::array<float,MaxLag+1> diff{};std::array<Grain,2> grains{};
-    double sr=48000;float dsRate=12000,decSum=0,dc=0,fade=0,voicing=0,correction=0,desired=0,ratioPeriod=0,heldTarget=-999;
+    double sr=48000;float dsRate=12000,decSum=0,dc=0,fade=0,voicing=0,correction=0,desired=0,ratioPeriod=0,heldTarget=-999,ratio=1,targetRatio=1,mixSmooth=0;
+    int analysisDelay=0,misses=0;
     int size=0,hop=0,base=0,decimation=4,write=0,written=0,dsPos=0,dsFilled=0,dsTick=0,decCount=0,grainTick=0,nextGrain=0,lastChannels=0,heldFrames=0;bool ready=false,voiced=false;
 };
 }
