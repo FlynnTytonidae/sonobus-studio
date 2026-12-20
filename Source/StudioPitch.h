@@ -142,10 +142,14 @@ private:
         // Search around the nominal delay (bounded to 8 ms). The predicted
         // phase offset is a useful starting point, not an unconditional jump.
         double delta=old-nominal;if(delta>size*.5)delta-=size;if(delta<-size*.5)delta+=size;
-        const double guess=delta-std::round(delta/ratioPeriod)*ratioPeriod;
         const int span=jmin((int)(sr*.008),jmax(4,(int)std::ceil(ratioPeriod*.55f)));
+        const double guess=jlimit(-(double)span,(double)span,delta-std::round(delta/ratioPeriod)*ratioPeriod);
         const int stride=jmax(1,span/16);
-        const double spacing=jmax(1.,jmin(sr*.0005,(double)ratioPeriod/16.));
+        // Never compare unrecorded samples at extreme upward transposition.
+        auto age=[&](double at){double a=write-at;if(a<0)a+=size;return a;};
+        const double available=jmin(age(old),age(nominal)-span)-3.;
+        if(available<48.)return nominal;
+        const double spacing=jmax(1.,jmin(jmin(sr*.0005,(double)ratioPeriod/16.),available/(24.*jmax(1.f,ratio))));
         std::array<float,24> reference{};
         float e0=0;
         for(int k=0;k<24;++k){reference[k]=readMono(wrap(old+k*spacing*ratio),channels);e0+=reference[k]*reference[k];}
