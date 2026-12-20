@@ -297,6 +297,9 @@ public:
     bool setStudioPeerReverb(uint64_t id,const StudioReverb::Values& values,bool enabled);
     StudioDelay::Engine studioMicDelay,studioPhoneDelay,studioReceiveDelay;
     StudioReverb::Engine studioMicInsertVerb;
+    StudioPitch::Engine studioMicPitch,studioPhonePitch,studioMasterPitch;
+    bool getStudioPitch(int target,uint64_t id,StudioPitch::Settings& settings,bool& enabled,StudioPitch::Meter& meter,String& name);
+    bool setStudioPitch(int target,uint64_t id,const StudioPitch::Settings& settings,bool enabled);
     StudioRack::Order studioMicRack{StudioRack::Mic},studioPhoneRack{StudioRack::Phone},studioMasterRack{StudioRack::Master};
     bool getStudioRack(int target,uint64_t id,StudioRack::Snapshot& out);
     bool getStudioRackChain(int target,uint64_t id,StudioRack::Chain& out);

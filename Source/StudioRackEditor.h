@@ -5,6 +5,7 @@
 #include "StudioDelayEditor.h"
 #include "StudioReverbEditor.h"
 #include "StudioModulationEditor.h"
+#include "StudioPitchEditor.h"
 #if JUCE_ANDROID
 namespace StudioRack {
 class Panel final:public Component,private Timer {
@@ -30,8 +31,8 @@ class Panel final:public Component,private Timer {
             auto r=getLocalBounds().toFloat().reduced(.5f);g.setColour(pal.panel);g.fillRoundedRectangle(r,5);g.setColour((on?a:pal.edge).withAlpha(on?.85f:.5f));g.drawRoundedRectangle(r,5,1);
             g.setColour(a.withAlpha(.8f));for(int yy=-6;yy<=6;yy+=6)for(int xx=0;xx<2;++xx)g.fillEllipse(9.f+6*xx,r.getCentreY()+yy-1.5f,3,3);
             auto b=getLocalBounds().reduced(5);b.removeFromLeft(25);b.removeFromRight(128);
-            const char* names[]={"Parametric EQ","Modulation","Stereo Delay","Studio Reverb"};
-            String sub=id==EQ?"7 bands":id==Modulation?(modMode==0?"Chorus":modMode==1?"Flanger":"Phaser"):id==Delay?"Tempo / stereo":"Stereo space";
+            const char* names[]={"Parametric EQ","Modulation","Stereo Delay","Studio Reverb","Pitch Correction"};
+            String sub=id==EQ?"7 bands":id==Modulation?(modMode==0?"Chorus":modMode==1?"Flanger":"Phaser"):id==Delay?"Tempo / stereo":id==Pitch?"Voice / Auto tune":"Stereo space";
             g.setColour(on?a:pal.edge.brighter(.5f));g.setFont(13.f);g.drawFittedText(String(position+1)+". "+names[id],b.removeFromTop(b.getHeight()/2),Justification::centredLeft,1,.7f);
             g.setColour(Colours::lightgrey.withAlpha(.7f));g.setFont(11.f);g.drawFittedText(sub+(on?"":" / Bypassed"),b,Justification::centredLeft,1,.7f);
         }
@@ -59,7 +60,7 @@ public:
     void resized()override{
         auto r=getLocalBounds().reduced(8);auto top=r.removeFromTop(34);close.setBounds(top.removeFromRight(65).reduced(1));heading.setBounds(top);
         if(detail){detailView.setBounds(r);detail->setSize(jmax(140,r.getWidth()-detailView.getScrollBarThickness()),jmax(500,r.getHeight()));return;}
-        rackView.setBounds(r);rackContent.setSize(jmax(140,r.getWidth()-rackView.getScrollBarThickness()),jmax(390,r.getHeight()));
+        rackView.setBounds(r);rackContent.setSize(jmax(140,r.getWidth()-rackView.getScrollBarThickness()),jmax(448,r.getHeight()));
         r=rackContent.getLocalBounds().reduced(2);
         auto line=r.removeFromBottom(34);saveButton.setBounds(line.removeFromRight(65).reduced(1));presetName.setBounds(line.reduced(1));
         line=r.removeFromBottom(34);loadButton.setBounds(line.removeFromRight(65).reduced(1));presetChoice.setBounds(line.reduced(1));
@@ -108,6 +109,7 @@ private:
         else if(id==Modulation){auto panel=std::make_unique<StudioModulation::Panel>(p,target,peerId);panel->setRackReturn(back);detail=std::move(panel);}
         else if(id==Delay){auto panel=std::make_unique<StudioDelay::Panel>(p,target==Mic?1:target==Phone?2:target==Master?3:4,peerId);panel->setRackReturn(back);detail=std::move(panel);}
         else if(id==Reverb){auto panel=std::make_unique<StudioReverb::Panel>(p,target==Mic?StudioReverb::MicInsert:target==Phone?StudioReverb::PhoneInsert:target==Master?StudioReverb::MasterInsert:StudioReverb::PeerInsert,peerId);panel->setRackReturn(back);detail=std::move(panel);}
+        else if(id==Pitch){auto panel=std::make_unique<StudioPitch::Panel>(p,target,peerId);panel->setRackReturn(back);detail=std::move(panel);}
         if(!detail)return;
         rackView.setVisible(false);close.setButtonText("Rack");
         detailView.setViewedComponent(detail.get(),false);detailView.setVisible(true);detailView.setViewPosition(0,0);resized();

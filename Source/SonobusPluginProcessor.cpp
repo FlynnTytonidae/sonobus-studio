@@ -252,6 +252,7 @@ struct SonobusAudioProcessor::RemotePeer {
     StudioReverb::Engine studioLocalVerb;
     StudioModulation::Engine studioLocalMod;
     StudioDelay::Engine studioLocalDelay;
+    StudioPitch::Engine studioLocalPitch;
     StudioRack::Order studioLocalRack{StudioRack::Peer};
     const uint64_t studioAnalyzerId=StudioVisualizer::Tap::nextPeerId();
 #endif
@@ -5622,29 +5623,47 @@ uint64_t SonobusAudioProcessor::getStudioPeerAnalyzerId(int index,const String& 
     if(!r->endpoint||key!=String(r->ourId)+"|"+String(r->endpoint->ipaddr)+":"+String(r->endpoint->port))return 0;
     return r->studioAnalyzerId;
 }
+bool SonobusAudioProcessor::getStudioPitch(int target,uint64_t id,StudioPitch::Settings& settings,bool& enabled,StudioPitch::Meter& meter,String& name){
+    auto read=[&](StudioPitch::Engine& e){settings=e.get();enabled=e.enabled();meter=e.meter();return true;};
+    switch(target){
+        case StudioRack::Mic:name="Mic";return read(studioMicPitch);
+        case StudioRack::Phone:name="Phone";return read(studioPhonePitch);
+        case StudioRack::Master:name="Master";return read(studioMasterPitch);
+        case StudioRack::Peer:{const ScopedReadLock sl(mCoreLock);for(auto* peer:mRemotePeers)if(id&&peer->studioAnalyzerId==id){name=peer->userName;return read(peer->studioLocalPitch);}break;}
+    }return false;
+}
+bool SonobusAudioProcessor::setStudioPitch(int target,uint64_t id,const StudioPitch::Settings& settings,bool enabled){
+    auto set=[&](StudioPitch::Engine& e){e.set(settings);e.enable(enabled);return true;};
+    switch(target){
+        case StudioRack::Mic:return set(studioMicPitch);
+        case StudioRack::Phone:return set(studioPhonePitch);
+        case StudioRack::Master:return set(studioMasterPitch);
+        case StudioRack::Peer:{const ScopedReadLock sl(mCoreLock);for(auto* peer:mRemotePeers)if(id&&peer->studioAnalyzerId==id)return set(peer->studioLocalPitch);break;}
+    }return false;
+}
 bool SonobusAudioProcessor::getStudioRack(int target,uint64_t id,StudioRack::Snapshot& out){
     using namespace StudioRack;
     switch(target){
-        case Mic:read(out,studioMicRack,studioMicEQ,studioMicMod,studioMicDelay,studioMicInsertVerb);out.name="Microphone";return true;
-        case Phone:read(out,studioPhoneRack,studioPhoneEQ,studioPhoneMod,studioPhoneDelay,studioPhoneVerb);out.name="Phone Audio";return true;
-        case Master:read(out,studioMasterRack,studioReceiveEQ,studioMasterMod,studioReceiveDelay,studioMasterVerb);out.name="Master Output";return true;
-        case Peer:{const ScopedReadLock sl(mCoreLock);for(auto* peer:mRemotePeers)if(id&&peer->studioAnalyzerId==id){read(out,peer->studioLocalRack,peer->studioLocalEQ,peer->studioLocalMod,peer->studioLocalDelay,peer->studioLocalVerb);out.name=peer->userName;return true;}break;}
+        case Mic:read(out,studioMicRack,studioMicEQ,studioMicMod,studioMicDelay,studioMicInsertVerb,studioMicPitch);out.name="Microphone";return true;
+        case Phone:read(out,studioPhoneRack,studioPhoneEQ,studioPhoneMod,studioPhoneDelay,studioPhoneVerb,studioPhonePitch);out.name="Phone Audio";return true;
+        case Master:read(out,studioMasterRack,studioReceiveEQ,studioMasterMod,studioReceiveDelay,studioMasterVerb,studioMasterPitch);out.name="Master Output";return true;
+        case Peer:{const ScopedReadLock sl(mCoreLock);for(auto* peer:mRemotePeers)if(id&&peer->studioAnalyzerId==id){read(out,peer->studioLocalRack,peer->studioLocalEQ,peer->studioLocalMod,peer->studioLocalDelay,peer->studioLocalVerb,peer->studioLocalPitch);out.name=peer->userName;return true;}break;}
     }return false;
 }
 bool SonobusAudioProcessor::getStudioRackChain(int target,uint64_t id,StudioRack::Chain& out){
     switch(target){
-        case StudioRack::Mic:StudioRack::capture(out,studioMicRack,studioMicEQ,studioMicMod,studioMicDelay,studioMicInsertVerb);return true;
-        case StudioRack::Phone:StudioRack::capture(out,studioPhoneRack,studioPhoneEQ,studioPhoneMod,studioPhoneDelay,studioPhoneVerb);return true;
-        case StudioRack::Master:StudioRack::capture(out,studioMasterRack,studioReceiveEQ,studioMasterMod,studioReceiveDelay,studioMasterVerb);return true;
-        case StudioRack::Peer:{const ScopedReadLock sl(mCoreLock);for(auto* peer:mRemotePeers)if(id&&peer->studioAnalyzerId==id){StudioRack::capture(out,peer->studioLocalRack,peer->studioLocalEQ,peer->studioLocalMod,peer->studioLocalDelay,peer->studioLocalVerb);return true;}break;}
+        case StudioRack::Mic:StudioRack::capture(out,studioMicRack,studioMicEQ,studioMicMod,studioMicDelay,studioMicInsertVerb,studioMicPitch);return true;
+        case StudioRack::Phone:StudioRack::capture(out,studioPhoneRack,studioPhoneEQ,studioPhoneMod,studioPhoneDelay,studioPhoneVerb,studioPhonePitch);return true;
+        case StudioRack::Master:StudioRack::capture(out,studioMasterRack,studioReceiveEQ,studioMasterMod,studioReceiveDelay,studioMasterVerb,studioMasterPitch);return true;
+        case StudioRack::Peer:{const ScopedReadLock sl(mCoreLock);for(auto* peer:mRemotePeers)if(id&&peer->studioAnalyzerId==id){StudioRack::capture(out,peer->studioLocalRack,peer->studioLocalEQ,peer->studioLocalMod,peer->studioLocalDelay,peer->studioLocalVerb,peer->studioLocalPitch);return true;}break;}
     }return false;
 }
 bool SonobusAudioProcessor::applyStudioRackChain(int target,uint64_t id,const StudioRack::Chain& chain){
     switch(target){
-        case StudioRack::Mic:return StudioRack::apply(chain,studioMicRack,studioMicEQ,studioMicMod,studioMicDelay,studioMicInsertVerb);
-        case StudioRack::Phone:return StudioRack::apply(chain,studioPhoneRack,studioPhoneEQ,studioPhoneMod,studioPhoneDelay,studioPhoneVerb);
-        case StudioRack::Master:return StudioRack::apply(chain,studioMasterRack,studioReceiveEQ,studioMasterMod,studioReceiveDelay,studioMasterVerb);
-        case StudioRack::Peer:{const ScopedReadLock sl(mCoreLock);for(auto* peer:mRemotePeers)if(id&&peer->studioAnalyzerId==id)return StudioRack::apply(chain,peer->studioLocalRack,peer->studioLocalEQ,peer->studioLocalMod,peer->studioLocalDelay,peer->studioLocalVerb);break;}
+        case StudioRack::Mic:return StudioRack::apply(chain,studioMicRack,studioMicEQ,studioMicMod,studioMicDelay,studioMicInsertVerb,studioMicPitch);
+        case StudioRack::Phone:return StudioRack::apply(chain,studioPhoneRack,studioPhoneEQ,studioPhoneMod,studioPhoneDelay,studioPhoneVerb,studioPhonePitch);
+        case StudioRack::Master:return StudioRack::apply(chain,studioMasterRack,studioReceiveEQ,studioMasterMod,studioReceiveDelay,studioMasterVerb,studioMasterPitch);
+        case StudioRack::Peer:{const ScopedReadLock sl(mCoreLock);for(auto* peer:mRemotePeers)if(id&&peer->studioAnalyzerId==id)return StudioRack::apply(chain,peer->studioLocalRack,peer->studioLocalEQ,peer->studioLocalMod,peer->studioLocalDelay,peer->studioLocalVerb,peer->studioLocalPitch);break;}
     }return false;
 }
 bool SonobusAudioProcessor::setStudioRackOrder(int target,uint64_t id,const StudioRack::Sequence& order){
@@ -5657,10 +5676,10 @@ bool SonobusAudioProcessor::setStudioRackOrder(int target,uint64_t id,const Stud
 }
 bool SonobusAudioProcessor::setStudioRackEnabled(int target,uint64_t id,int effect,bool enabled){
     switch(target){
-        case StudioRack::Mic:return StudioRack::setEnabled(effect,enabled,studioMicEQ,studioMicMod,studioMicDelay,studioMicInsertVerb);
-        case StudioRack::Phone:return StudioRack::setEnabled(effect,enabled,studioPhoneEQ,studioPhoneMod,studioPhoneDelay,studioPhoneVerb);
-        case StudioRack::Master:return StudioRack::setEnabled(effect,enabled,studioReceiveEQ,studioMasterMod,studioReceiveDelay,studioMasterVerb);
-        case StudioRack::Peer:{const ScopedReadLock sl(mCoreLock);for(auto* peer:mRemotePeers)if(id&&peer->studioAnalyzerId==id)return StudioRack::setEnabled(effect,enabled,peer->studioLocalEQ,peer->studioLocalMod,peer->studioLocalDelay,peer->studioLocalVerb);break;}
+        case StudioRack::Mic:return StudioRack::setEnabled(effect,enabled,studioMicEQ,studioMicMod,studioMicDelay,studioMicInsertVerb,studioMicPitch);
+        case StudioRack::Phone:return StudioRack::setEnabled(effect,enabled,studioPhoneEQ,studioPhoneMod,studioPhoneDelay,studioPhoneVerb,studioPhonePitch);
+        case StudioRack::Master:return StudioRack::setEnabled(effect,enabled,studioReceiveEQ,studioMasterMod,studioReceiveDelay,studioMasterVerb,studioMasterPitch);
+        case StudioRack::Peer:{const ScopedReadLock sl(mCoreLock);for(auto* peer:mRemotePeers)if(id&&peer->studioAnalyzerId==id)return StudioRack::setEnabled(effect,enabled,peer->studioLocalEQ,peer->studioLocalMod,peer->studioLocalDelay,peer->studioLocalVerb,peer->studioLocalPitch);break;}
     }return false;
 }
 bool SonobusAudioProcessor::getStudioPeerDelay(uint64_t id,StudioDelay::Settings& settings,bool& enabled,float& tempo,String& name) const{
@@ -6114,7 +6133,7 @@ SonobusAudioProcessor::RemotePeer * SonobusAudioProcessor::doAddRemotePeerIfNece
 #if JUCE_ANDROID
         retpeer->studioLocalVerb.prepare(getSampleRate());
         retpeer->studioLocalMod.prepare(getSampleRate());
-        retpeer->studioLocalDelay.prepare(getSampleRate());
+        retpeer->studioLocalDelay.prepare(getSampleRate());retpeer->studioLocalPitch.prepare(getSampleRate());
 #endif
 
 
@@ -7182,8 +7201,8 @@ void SonobusAudioProcessor::prepareToPlay (double sampleRate, int samplesPerBloc
     studioInputVerb.prepare(sampleRate);studioOutputVerb.prepare(sampleRate);
     studioPhoneVerb.prepare(sampleRate);studioMasterVerb.prepare(sampleRate);
     studioMicMod.prepare(sampleRate);studioPhoneMod.prepare(sampleRate);studioMasterMod.prepare(sampleRate);
-    studioMicInsertVerb.prepare(sampleRate);
-    for(auto* peer:mRemotePeers){peer->studioLocalVerb.prepare(sampleRate);peer->studioLocalMod.prepare(sampleRate);peer->studioLocalDelay.prepare(sampleRate);}
+    studioMicInsertVerb.prepare(sampleRate);studioMicPitch.prepare(sampleRate);studioPhonePitch.prepare(sampleRate);studioMasterPitch.prepare(sampleRate);
+    for(auto* peer:mRemotePeers){peer->studioLocalVerb.prepare(sampleRate);peer->studioLocalMod.prepare(sampleRate);peer->studioLocalDelay.prepare(sampleRate);peer->studioLocalPitch.prepare(sampleRate);}
     studioMicDelay.prepare(sampleRate);studioPhoneDelay.prepare(sampleRate);studioReceiveDelay.prepare(sampleRate);
 #endif
 
@@ -7651,7 +7670,7 @@ void SonobusAudioProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer
     // Apply once to microphone channels before the send/monitor split.
     // Both paths retain their independent pan, gain, mute and monitor delay.
     // Do not filter the unused file/metronome/soundboard channel slots.
-    StudioRack::process(studioMicRack,studioMicEQ,studioMicMod,studioMicDelay,studioMicInsertVerb,inputPostBuffer,numSamples,destch,getSampleRate(),useBpm,[&]{StudioVisualizer::Tap::instance(6).pushOne(1,inputPostBuffer,numSamples,getSampleRate(),destch);});
+    StudioRack::process(studioMicRack,studioMicEQ,studioMicMod,studioMicDelay,studioMicInsertVerb,studioMicPitch,inputPostBuffer,numSamples,destch,getSampleRate(),useBpm,[&]{StudioVisualizer::Tap::instance(6).pushOne(1,inputPostBuffer,numSamples,getSampleRate(),destch);});
     if(doinreverb){
         int start=0;
         for(int i=0;i<mInputChannelGroupCount && i<MAX_CHANGROUPS;++i){
@@ -7960,7 +7979,7 @@ void SonobusAudioProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer
         StudioVisualizer::Tap::instance().push(2,studioPhoneBuffer,numSamples,getSampleRate(),2);
         // The monitor later in this block reads this same buffer.
         // Processing in place avoids a second EQ pass and extra copies.
-        StudioRack::process(studioPhoneRack,studioPhoneEQ,studioPhoneMod,studioPhoneDelay,studioPhoneVerb,studioPhoneBuffer,numSamples,2,getSampleRate(),useBpm,[&]{StudioVisualizer::Tap::instance(6).pushOne(2,studioPhoneBuffer,numSamples,getSampleRate(),2);},phone.isActive()&&!phone.muted.load());
+        StudioRack::process(studioPhoneRack,studioPhoneEQ,studioPhoneMod,studioPhoneDelay,studioPhoneVerb,studioPhonePitch,studioPhoneBuffer,numSamples,2,getSampleRate(),useBpm,[&]{StudioVisualizer::Tap::instance(6).pushOne(2,studioPhoneBuffer,numSamples,getSampleRate(),2);},phone.isActive()&&!phone.muted.load());
         if (!mMainSendMute.get()) phone.sendTo(studioPhoneBuffer, sendWorkBuffer, numSamples, sendPanChannels);
     }
 #endif
@@ -8129,7 +8148,7 @@ void SonobusAudioProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer
             
             if (wasSilent) {
 #if JUCE_ANDROID
-                remote->studioLocalVerb.clearInsert();remote->studioLocalMod.clear();remote->studioLocalDelay.clear();
+                remote->studioLocalVerb.clearInsert();remote->studioLocalMod.clear();remote->studioLocalDelay.clear();if(remote->studioLocalPitch.needsProcess())remote->studioLocalPitch.clear();
 #endif
                 continue; // fully muted/absent: do not leak a reverb tail
             }
@@ -8140,7 +8159,7 @@ void SonobusAudioProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer
 
             auto* localPeerBuffer=&remote->workBuffer;
 #if JUCE_ANDROID
-            if((remote->studioLocalEQ.needsProcess() || remote->studioLocalVerb.needsInsert() || remote->studioLocalMod.needsProcess() || remote->studioLocalDelay.needsProcess()) && remote->recvChannels>0 &&
+            if((remote->studioLocalEQ.needsProcess() || remote->studioLocalVerb.needsInsert() || remote->studioLocalMod.needsProcess() || remote->studioLocalDelay.needsProcess() || remote->studioLocalPitch.needsProcess()) && remote->recvChannels>0 &&
                 remote->workBuffer.getNumChannels()>=remote->recvChannels &&
                 studioPeerEQBuffer.getNumChannels()>=remote->recvChannels && studioPeerEQBuffer.getNumSamples()>=numSamples){
                 for(int ch=0;ch<remote->recvChannels;++ch)studioPeerEQBuffer.copyFrom(ch,0,remote->workBuffer,ch,0,numSamples);
@@ -8150,7 +8169,7 @@ void SonobusAudioProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer
             auto tapPeer=[&]{if(eqTap.matchesPeer(remote->studioAnalyzerId))eqTap.pushOne(6,*localPeerBuffer,numSamples,getSampleRate(),remote->recvChannels);};
             // Keep the network cross-routing buffer untouched.
             if(localPeerBuffer==&studioPeerEQBuffer)
-                StudioRack::process(remote->studioLocalRack,remote->studioLocalEQ,remote->studioLocalMod,remote->studioLocalDelay,remote->studioLocalVerb,*localPeerBuffer,numSamples,remote->recvChannels,getSampleRate(),useBpm,tapPeer,!forceSilent);
+                StudioRack::process(remote->studioLocalRack,remote->studioLocalEQ,remote->studioLocalMod,remote->studioLocalDelay,remote->studioLocalVerb,remote->studioLocalPitch,*localPeerBuffer,numSamples,remote->recvChannels,getSampleRate(),useBpm,tapPeer,!forceSilent);
             else tapPeer();
 #endif
             for (auto i = 0; i < remote->numChanGroups; ++i)
@@ -8474,7 +8493,7 @@ void SonobusAudioProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer
     #if JUCE_ANDROID
     // True master insert: after the local monitor and received signals merge,
     // before the output fader. Never feeds the network send path.
-    StudioRack::process(studioMasterRack,studioReceiveEQ,studioMasterMod,studioReceiveDelay,studioMasterVerb,buffer,numSamples,mainBusOutputChannels,getSampleRate(),useBpm,[&]{StudioVisualizer::Tap::instance(6).pushOne(4,buffer,numSamples,getSampleRate(),mainBusOutputChannels);});
+    StudioRack::process(studioMasterRack,studioReceiveEQ,studioMasterMod,studioReceiveDelay,studioMasterVerb,studioMasterPitch,buffer,numSamples,mainBusOutputChannels,getSampleRate(),useBpm,[&]{StudioVisualizer::Tap::instance(6).pushOne(4,buffer,numSamples,getSampleRate(),mainBusOutputChannels);});
     #endif
 
     // apply wet (output) gain to original buf, main bus only
