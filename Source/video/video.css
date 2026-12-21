@@ -15,7 +15,8 @@ header{padding:7px 8px 6px;min-height:48px}
 #status,#screenName,#screenDetail,figcaption{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #status{margin:0 6px;min-width:0;color:var(--text)}
 #status.on{color:var(--accent)}
-#licenses,#refresh{width:34px;flex:none;padding:0}
+#licenses,#refresh,#groupCopy{width:34px;flex:none;padding:0}
+#url[readonly]{cursor:text}
 #licenses{font-size:1rem}
 svg{height:18px;width:18px;stroke:currentColor;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round;fill:none;flex:none}
 button,input,select{font:inherit;color:inherit;min-width:0}
