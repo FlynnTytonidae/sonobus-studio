@@ -48,6 +48,21 @@ public class SonoBusActivity   extends Activity
     private native void appOnResume();
 
     private final static String TAG = "SonoBus";
+    StudioVideo video;
+    public final void openStudioVideo(String css,String group) {
+        runOnUiThread(() -> {
+            if (video!=null || isFinishing() || isDestroyed()) return;
+            try {
+                video=new StudioVideo(this,css,group);
+                video.show();
+            } catch (RuntimeException e) {
+                if(video!=null) video.close();
+                Toast.makeText(this,"Studio Video needs a current Android System WebView.",Toast.LENGTH_LONG).show();
+            }
+        });
+    }
+    void videoSend(boolean enabled) {studioNotificationAction(92,enabled?1L:0L);}
+    void videoPending(boolean pending) {studioNotificationAction(91,pending?1L:0L);}
  
     SonoBusService sbService = null;
     private static WeakReference<SonoBusActivity> studioActivity = new WeakReference<>(null);
@@ -83,7 +98,7 @@ public class SonoBusActivity   extends Activity
     }
 
     private void requestStudioPermissions() {
-        if (isFinishing() || isDestroyed() || !studioResumed || studioPermissionsInFlight) return;
+        if (isFinishing() || isDestroyed() || !studioResumed || studioPermissionsInFlight || video!=null) return;
         // JUCE requests microphone access separately. Wait for its permission
         // dialog (or any other system dialog) to return focus to this window.
         if (!studioManualPermission && !hasWindowFocus()) return;
@@ -119,6 +134,10 @@ public class SonoBusActivity   extends Activity
     @Override
     public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] results) {
         super.onRequestPermissionsResult(requestCode, permissions, results);
+        if(requestCode==StudioVideo.CAMERA_REQUEST){
+            if(video!=null) video.cameraResult(results.length>0 && results[0]==PackageManager.PERMISSION_GRANTED);
+            return;
+        }
         if (requestCode != STUDIO_PERMISSION_REQUEST) return;
         studioPermissionsInFlight = false;
         if (permissions.length == 0 || results.length == 0) {
@@ -391,7 +410,7 @@ public class SonoBusActivity   extends Activity
     public final void studioPhoneCommand(int command) {
         runOnUiThread(() -> {
             if (isFinishing() || isDestroyed()) return;
-            if (command == 4) { stopService(new Intent(this, StudioPhoneCapture.class)); studioNotificationAction(91,0L); return; }
+            if (command == 4) { if(StudioPhoneCapture.stopMixerAudio())return; stopService(new Intent(this, StudioPhoneCapture.class)); studioNotificationAction(91,0L); return; }
             if (StudioPhoneCapture.running || studioCapturePrompt) return;
             if (command == 2) { selectPhoneApps(); return; }
             if (command == 0 || command == 1) { phoneCaptureMode = command; requestPhoneCapture(); }
@@ -429,6 +448,10 @@ public class SonoBusActivity   extends Activity
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if(requestCode==StudioVideo.SCREEN_REQUEST){
+            if(video!=null) video.captureResult(resultCode,data);
+            return;
+        }
         if (requestCode != PHONE_CAPTURE_REQUEST) return;
         studioCapturePrompt = false;
         if (resultCode != RESULT_OK || data == null) { studioNotificationAction(91,0L); return; }
@@ -503,7 +526,8 @@ public class SonoBusActivity   extends Activity
         }
     }
 
-    public final void updateStudioNotification(String group, int peers, boolean muted, boolean deafened, long elapsedMs) {
+    public final void updateStudioNotification(String group, int peers, boolean muted, boolean deafened, long elapsedMs, boolean sending, boolean sourceMuted) {
+        runOnUiThread(() -> {if(video!=null) video.state(group,muted || sourceMuted,sending);});
         if (sbService != null) {
             try { sbService.updateStudioState(group, peers, muted, deafened, elapsedMs); }
             catch (RuntimeException e) { Log.w(TAG, "Notification update failed", e); }
@@ -575,6 +599,7 @@ public class SonoBusActivity   extends Activity
 
         // call the native C++ class destructor
         studioPermissionHandler.removeCallbacks(studioPermissionPrompt);
+        if(video!=null) video.close();
         // A destroyed activity has no native mixer to receive captured samples.
         stopService(new Intent(this, StudioPhoneCapture.class));
         studioNotificationAction(91,0L);

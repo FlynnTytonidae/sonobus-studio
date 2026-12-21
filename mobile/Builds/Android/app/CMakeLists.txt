@@ -4488,3 +4488,6 @@ target_link_libraries( ${BINARY_NAME}
     "cpufeatures"
     "oboe"
 )
+
+# Support ARM64 devices with 16 KiB pages.
+target_link_options(${BINARY_NAME} PRIVATE "-Wl,-z,max-page-size=16384")

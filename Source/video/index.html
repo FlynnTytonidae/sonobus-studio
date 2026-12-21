@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self' wss://wss.vdo.ninja wss://apibackup.vdo.ninja https://turnservers.vdo.ninja; media-src blob:; img-src data:; font-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Studio Video</title><link rel="stylesheet" href="appearance.css"><link rel="stylesheet" href="video.css">
+<script defer src="sdk.js"></script><script defer src="video.js"></script></head>
+<body>
+<svg class="sprites" xmlns="http://www.w3.org/2000/svg">
+<symbol id="cam" viewBox="0 0 24 24"><rect x="2" y="5" width="14" height="14" rx="3"/><path d="M16 10l6-4v12l-6-4"/></symbol>
+<symbol id="monitor" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M12 17v4M7 21h10M12 14V6m-4 4 4-4 4 4"/></symbol>
+<symbol id="wave" viewBox="0 0 24 24"><path d="M2 10v4m5-8v12m5-16v20m5-15v10m5-7v4"/></symbol>
+<symbol id="link" viewBox="0 0 24 24"><path d="M10 14l4-4m-6 0L5 13a4.25 4.25 0 0 0 6 6l3-3m2-2 3-3a4.25 4.25 0 0 0-6-6l-3 3"/></symbol>
+</svg>
+<header>
+  <button id="back" aria-label="Close video">Back</button><span class="brand">SonoBus</span>
+  <div id="lobby">
+    <select id="mode" aria-label="Room type"><option value="new">New room</option><option value="group" disabled>SonoBus group</option><option value="link">VDO.Ninja link</option></select>
+    <input id="url" hidden placeholder="Paste room or view link" aria-label="VDO.Ninja link" spellcheck="false" autocomplete="off">
+    <button class="primary" id="join">Create room</button>
+  </div>
+  <span id="status" role="status">Local preview</span>
+  <button id="copy" hidden><svg><use href="#link"/></svg>Copy link</button>
+  <button id="leave" hidden>Leave</button>
+  <div class="space"></div>
+  <select id="quality" aria-label="Capture quality" title="Resolution and frame rate for the next preview">
+    <option value="720">720p · 30 fps</option><option value="1080">1080p · 30 fps</option><option value="480">480p · 15 fps</option>
+  </select>
+  <button id="licenses" title="Video help and third-party notices" aria-label="Video help and third-party notices">?</button>
+</header>
+<main>
+  <section id="stage" aria-label="Video monitor">
+    <div id="empty"><h1></h1><p></p></div>
+    <div id="tiles"></div>
+  </section>
+  <div id="hint"></div>
+  <section class="mixer" aria-label="Video inputs">
+    <div class="strip">
+      <h2><svg><use href="#cam"/></svg>Camera</h2>
+      <select id="cameras" aria-label="Camera"><option value="">Default camera</option><option value="user">Front camera</option><option value="environment">Rear camera</option></select>
+      <label><input type="checkbox" checked id="mirror">Mirror preview</label>
+      <em id="cameraState">Off</em>
+      <button id="cameraPick">Preview</button>
+      <button id="cameraStop" class="stop" hidden>Stop</button>
+      <button class="primary" id="cameraSend">Go live</button>
+    </div>
+    <div class="strip">
+      <h2><svg><use href="#monitor"/></svg>Screen</h2>
+      <button id="screenChoose" title="Open the Android screen picker">Choose screen…</button>
+      <span id="screenName" hidden></span>
+      <span class="description" id="screenDetail">Android capture</span>
+      <em id="screenState">Off</em>
+      <button id="screenPick" title="Preview the Android screen or selected app">Preview</button>
+      <button id="screenStop" class="stop" hidden>Stop</button>
+      <button class="primary" id="screenSend">Go live</button>
+    </div>
+    <div class="strip">
+      <h2><svg><use href="#wave"/></svg>Phone Audio</h2>
+      <div class="audioChoice">
+        <select id="apps" aria-label="Phone Audio source"><option value="">Select audio app</option><option value="0">All eligible apps</option></select>
+        <button id="refresh" title="Refresh app list" aria-label="Refresh app list"><svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2 6M20 4v7h-7"/></svg></button>
+      </div>
+      <label id="withAudio" title="Start Phone Audio when the screen goes live"><input type="checkbox" id="audio">Send with screen</label>
+      <span class="description" id="external" hidden>Input Mixer</span>
+      <em id="audioState">Off</em>
+      <button id="audioToggle" hidden>Pause mixer send</button>
+      <span id="route">Input Mixer</span>
+    </div>
+    <div id="audioHelp"></div>
+  </section>
+</main>
+<footer><button id="collapse">Hide inputs</button><span id="info" role="status">Video only. Audio runs through SonoBus.</span></footer>
+<dialog id="licenseDialog">
+  <div class="dialogTop"><h2>Video</h2><button id="dismiss">Close</button></div>
+  <p>Choose a room or paste a VDO.Ninja link to watch. The camera and screen previews stay local until you tap Go live.</p>
+  <p>To switch a live source, stop it first. Quality applies to the next preview. Tap a tile to enlarge it and tap again to return. Screen sharing uses Android 10 or later, up to 720p at 15 fps.</p>
+  <p>Select the audio app separately, then check Send with screen. Set gain, FX and routing in Input Mixer before opening video. Stop any existing Phone Audio session before sharing a screen.</p>
+  <details><summary>Third-party notices</summary><pre id="licenseText"></pre></details>
+</dialog>
+</body></html>

@@ -93,7 +93,7 @@ void JNICALL studioPhoneActiveJni (JNIEnv*, jobject, jboolean);
 
 #define JNI_CLASS_MEMBERS(METHOD, STATICMETHOD, FIELD, STATICFIELD, CALLBACK) \
     METHOD (setForegroundServiceActive,     "setForegroundServiceActive", "(Z)V") \
-    METHOD (updateStudioNotification, "updateStudioNotification", "(Ljava/lang/String;IZZJ)V") \
+    METHOD (updateStudioNotification, "updateStudioNotification", "(Ljava/lang/String;IZZJZZ)V") \
     METHOD (updateStudioMedia, "updateStudioMedia", "(Ljava/lang/String;ZJJ)V") \
     CALLBACK (studioNotificationActionJni, "studioNotificationAction", "(IJ)V") \
     CALLBACK (studioPhoneSamplesJni, "studioPhoneSamples", "([SI)V") \

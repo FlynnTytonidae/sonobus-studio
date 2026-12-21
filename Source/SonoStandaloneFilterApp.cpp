@@ -816,7 +816,9 @@ public:
                 jgroup.get(), (jint) p->getNumberRemotePeers(),
                 (jboolean) (send != nullptr && send->getValue() > 0.5f),
                 (jboolean) (recv != nullptr && recv->getValue() > 0.5f),
-                (jlong) (p->getElapsedConnectedTime() * 1000.0));
+                (jlong) (p->getElapsedConnectedTime() * 1000.0),
+                (jboolean) StudioPhoneAudio::instance().sendEnabled.load(),
+                (jboolean) StudioPhoneAudio::instance().muted.load());
         if (getEnv()->ExceptionCheck()) {
             getEnv()->ExceptionDescribe();
             getEnv()->ExceptionClear();
@@ -1094,6 +1096,10 @@ void JNICALL studioNotificationActionJni (JNIEnv*, jobject, jint action, jlong v
 {
     // Capture consent can suspend the activity immediately. Set its hold
     // synchronously before Java launches the system permission UI.
+    if (action == 92) {
+        StudioPhoneAudio::instance().sendEnabled.store(value != 0);
+        return;
+    }
     if (action == 91) {
         StudioPhoneAudio::instance().setCapturePending(value != 0);
         return;

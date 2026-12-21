@@ -34,6 +34,53 @@
 #include "juce_core/native/juce_BasicNativeHeaders.h"
 #include "juce_core/juce_core.h"
 #include "juce_core/native/juce_JNIHelpers_android.h"
+// Build the browser's stylesheet on the message thread from the same appearance
+// and controls used by the input mixer. The editor is recreated on theme changes.
+static String videoStyle() {
+    using namespace StudioAppearance;
+    SonoLookAndFeel look;
+    auto cssColour=[](Colour c) {
+        return "#"+c.toDisplayString(false)+c.toDisplayString(true).substring(0,2);
+    };
+    String css=":root{";
+    auto prop=[&](String key,Colour c){css+="--"+key+":"+cssColour(c)+";";};
+    prop("window",look.findColour(ResizableWindow::backgroundColourId));
+    prop("strip",colour(Colour(0xff000000)));
+    prop("field",look.findColour(TextEditor::backgroundColourId));
+    prop("edge",look.findColour(ComboBox::outlineColourId));
+    prop("text",look.findColour(Label::textColourId));
+    prop("bright",look.findColour(ComboBox::textColourId));
+    prop("accent",colour(Colour(0xff47b0f8)));
+    prop("selected",look.findColour(TextButton::buttonOnColourId));
+    prop("highlight",colour(Colour(0xff9276aa)));
+    prop("panel",look.findColour(ComboBox::backgroundColourId));
+    css+="--radius:"+String(corner(active().theme),1)+"px;--scale:"+String(active().font)+"%;";
+    // Nine-slice images keep the native corners intact as controls resize.
+    auto texture=[&](String key,Colour base,bool down) {
+        SonoTextButton b;
+        b.setLookAndFeel(&look);
+        b.setColour(TextButton::buttonColourId,base);
+        b.setSize(80,32);
+        Image img(Image::ARGB,160,64,true);
+        {
+            Graphics g(img);
+            g.addTransform(AffineTransform::scale(2.0f));
+            b.paintButton(g,false,down);
+        }
+        b.setLookAndFeel(nullptr);
+        MemoryOutputStream png;
+        PNGImageFormat().writeImageToStream(img,png);
+        css+="--"+key+":url(data:image/png;base64,"+Base64::toBase64(png.getData(),png.getDataSize())+");";
+    };
+    auto neutral=look.findColour(TextButton::buttonColourId);
+    texture("button",neutral,false);
+    texture("pressed",neutral,true);
+    texture("connect",colour(Colour::fromFloatRGBA(0.1f,0.4f,0.6f,0.6f)),false);
+    texture("stop",Colour::fromFloatRGBA(0.6f,0.2f,0.2f,0.6f),false);
+    return css+"}";
+}
+
+
 #endif
 
 
@@ -736,7 +783,7 @@ SonobusAudioProcessorEditor::SonobusAudioProcessorEditor (SonobusAudioProcessor&
     std::unique_ptr<Drawable> vidimg(Drawable::createFromImageData(BinaryData::videocamoutline_svg, BinaryData::videocamoutline_svgSize));
     mVideoButton->setImages(vidimg.get(), nullptr, nullptr, nullptr, nullptr);
     mVideoButton->addListener(this);
-    mVideoButton->setTooltip(TRANS("Show the VDO.Ninja video chat link options"));
+    mVideoButton->setTooltip(TRANS("Camera and screen sharing"));
     mVideoButton->setTitle(TRANS("VDO.Ninja Link"));
     mVideoButton->onClick = [this] {
         showVDONinjaView(true);
@@ -1234,7 +1281,11 @@ SonobusAudioProcessorEditor::SonobusAudioProcessorEditor (SonobusAudioProcessor&
 #endif
     mTopLevelContainer->addAndMakeVisible(mConnectButton.get());
     mTopLevelContainer->addChildComponent(mAltConnectButton.get());
+#if JUCE_ANDROID
+    mTopLevelContainer->addAndMakeVisible(mVideoButton.get());
+#else
     mTopLevelContainer->addChildComponent(mVideoButton.get());
+#endif
     mTopLevelContainer->addAndMakeVisible(mMainStatusLabel.get());
     mTopLevelContainer->addAndMakeVisible(mConnectionTimeLabel.get());
 
@@ -3153,6 +3204,23 @@ void SonobusAudioProcessorEditor::showLatencyMatchView(bool show)
 
 void SonobusAudioProcessorEditor::showVDONinjaView(bool show, bool fromVideoButton)
 {
+#if JUCE_ANDROID
+    if(show) {
+        juce::LocalRef<jobject> activity(juce::getMainActivity());
+        if(activity!=nullptr) {
+            auto* env=juce::getEnv();
+            juce::LocalRef<jclass> cls(env->GetObjectClass(activity.get()));
+            auto open=env->GetMethodID(cls.get(),"openStudioVideo","(Ljava/lang/String;Ljava/lang/String;)V");
+            if(open) {
+                auto css=juce::javaString(videoStyle());
+                auto group=juce::javaString(processor.getCurrentJoinedGroup());
+                env->CallVoidMethod(activity.get(),open,css.get(),group.get());
+                if(!env->ExceptionCheck()) return;
+            }
+            env->ExceptionClear();
+        }
+    }
+#endif
     if (show && vdoninjaViewCalloutBox == nullptr) {
 
         auto wrap = std::make_unique<Viewport>();
@@ -4212,7 +4280,7 @@ void SonobusAudioProcessorEditor::showGroupMenu(bool show)
 
     items.add(GenericItemChooserItem(TRANS("Group Latency Match..."), {}, nullptr, true));
 
-    items.add(GenericItemChooserItem(TRANS("VDO.Ninja Video Link..."), {}, nullptr, true));
+    items.add(GenericItemChooserItem(TRANS("Camera and screen sharing..."), {}, nullptr, true));
 
     items.add(GenericItemChooserItem(TRANS("Suggest New Group..."), {}, nullptr, true));
 
@@ -4873,6 +4941,10 @@ void SonobusAudioProcessorEditor::updateLayout()
     mainGroupLayoutBox.items.add(FlexItem(4, 4));
     mainGroupLayoutBox.items.add(FlexItem(24, minitemheight, *mMainPeerLabel).withMargin(0).withFlex(0));
     mainGroupLayoutBox.items.add(FlexItem(minButtonWidth, minitemheight - 5, mainGroupUserBox).withMargin(0).withFlex(1));
+#if JUCE_ANDROID
+    mainGroupLayoutBox.items.add(FlexItem(2, 4));
+    mainGroupLayoutBox.items.add(FlexItem(32,minitemheight,*mVideoButton).withMargin(0).withFlex(0));
+#else
     if (processor.isConnectedToServer() && processor.getCurrentJoinedGroup().isNotEmpty() && !isReallyNarrow) {
         mainGroupLayoutBox.items.add(FlexItem(3, 4).withMargin(1).withFlex(0.0));
         mainGroupLayoutBox.items.add(FlexItem(toolwidth, minitemheight, *mVideoButton).withMargin(0).withFlex(0));
@@ -4881,6 +4953,7 @@ void SonobusAudioProcessorEditor::updateLayout()
     else {
         mVideoButton->setVisible(false);
     }
+#endif
 
 
 
@@ -5768,10 +5841,15 @@ void SonobusAudioProcessorEditor::getCommandInfo (CommandID cmdID, ApplicationCo
             }
             break;
         case SonobusCommands::VDONinjaVideoLink:
+#if JUCE_ANDROID
+            info.setInfo("Camera and screen sharing...", "Open Studio Video", TRANS("Popup"), 0);
+            info.setActive(true);
+#else
             info.setInfo (TRANS("VDO.Ninja Video Link..."),
                           TRANS("VDO.Ninja Video Link..."),
                           TRANS("Popup"), 0);
             info.setActive(currConnected && !currGroup.isEmpty());
+#endif
             if (useKeybindings) {
                 info.addDefaultKeypress ('v', ModifierKeys::commandModifier | ModifierKeys::altModifier);
             }

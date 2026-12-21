@@ -1,9 +1,10 @@
 apply plugin: 'com.android.application'
 
-def ndkVersionString = "25.2.9519653"
+def ndkVersionString = "22.0.7026061"
 
 android {
     compileSdkVersion 33
+    buildToolsVersion "33.0.2"
     ndkVersion ndkVersionString
     namespace "com.sonosaurus.sonobus"
     externalNativeBuild {
@@ -12,18 +13,11 @@ android {
             version "3.22.1"
         }
     }
-    signingConfigs {
-        juceSigning {
-            storeFile     file("${System.properties['user.home']}${File.separator}.android${File.separator}sonouploadnew.jks")
-            storePassword "${sonoupload_keystore_password}"
-            keyAlias      "${sonoupload_key}"
-            keyPassword   "${sonoupload_key_password}"
-            storeType     "jks"
-        }
-    }
 
     defaultConfig {
-        applicationId "com.sonosaurus.sonobus"
+        applicationId "com.sonosaurus.sonobus.studio"
+        versionCode 87
+        versionName "1.7.2-studio.41"
         minSdkVersion    24
         targetSdkVersion 33
         externalNativeBuild {
@@ -33,18 +27,29 @@ android {
         }
     }
 
+    // A separate application ID lets locally signed builds coexist with CI builds.
+    if (project.hasProperty("sideBySide")) {
+        defaultConfig.applicationIdSuffix ".video"
+    }
+    packagingOptions {
+        jniLibs {
+            useLegacyPackaging true
+            excludes += ["**/liblog.so", "**/libEGL.so", "**/libGLESv3.so", "**/libandroid.so"]
+        }
+    }
+
     buildTypes {
          debug {
              initWith debug
              debuggable    true
              jniDebuggable true
-             signingConfig signingConfigs.juceSigning
+             signingConfig signingConfigs.debug
          }
          release {
              initWith release
              debuggable    false
              jniDebuggable false
-             signingConfig signingConfigs.juceSigning
+             signingConfig signingConfigs.debug
          }
     }
 
@@ -65,6 +70,7 @@ android {
             dimension "default"
         }
         release_ {
+            ndk { abiFilters "arm64-v8a" }
             externalNativeBuild {
                 cmake {
                     cFlags    "-O3"
@@ -89,7 +95,12 @@ android {
         }
     }
 
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
     sourceSets {
+        main.assets.srcDirs += ["../../../../Source/video"]
         main.java.srcDirs +=
             ["../../../../Source/android/java",
              "../../../../deps/juce/modules/juce_core/native/javacore/init",
@@ -108,7 +119,6 @@ android {
         implementation 'androidx.appcompat:appcompat:1.0.2'
     }
 
-ndkVersion "22.0.7026061"
+
 
 }
-
