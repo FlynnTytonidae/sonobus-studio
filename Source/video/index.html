@@ -16,6 +16,7 @@
   <div id="lobby">
     <select id="mode" aria-label="Room type"><option value="new">New room</option><option value="group" disabled>SonoBus group</option><option value="link">VDO.Ninja link</option></select>
     <input id="url" hidden placeholder="Paste room or view link" aria-label="VDO.Ninja link" spellcheck="false" autocomplete="off">
+    <button id="groupCopy" hidden title="Copy current group video link" aria-label="Copy current group video link"><svg><use href="#link"/></svg></button>
     <button class="primary" id="join">Create room</button>
   </div>
   <span id="status" role="status">Local preview</span>
@@ -71,7 +72,7 @@
 <footer><button id="collapse">Hide inputs</button><span id="info" role="status">Video only. Audio runs through SonoBus.</span></footer>
 <dialog id="licenseDialog">
   <div class="dialogTop"><h2>Video</h2><button id="dismiss">Close</button></div>
-  <p>Choose a room or paste a VDO.Ninja link to watch. The camera and screen previews stay local until you tap Go live.</p>
+  <p>The current SonoBus group video link is filled in automatically. Choose Join for its video room, or choose New room or VDO.Ninja link for a separate video session. Previews stay local until you tap Go live.</p>
   <p>To switch a live source, stop it first. Quality applies to the next preview. Tap a tile to enlarge it and tap again to return. Screen sharing uses Android 10 or later, up to 720p at 15 fps.</p>
   <p>Select the audio app separately, then check Send with screen. Set gain, FX and routing in Input Mixer before opening video. Stop any existing Phone Audio session before sharing a screen.</p>
   <details><summary>Third-party notices</summary><pre id="licenseText"></pre></details>
