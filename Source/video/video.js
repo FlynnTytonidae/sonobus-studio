@@ -70,6 +70,8 @@ window.sonoFrame=async()=>{
 
 const sources={camera:{},screen:{}};
 let room=null, mixer={}, pendingAudio=false;
+let selectedModeByUser=false, customLink='';
+const defaultServer='wss.vdo.ninja';
 const randomID=()=>Array.from(crypto.getRandomValues(new Uint8Array(12)),n=>n.toString(16).padStart(2,'0')).join('');
 function note(msg,warn=false){$('info').textContent=msg;$('info').classList.toggle('warn',warn);}
 function grid(){
@@ -154,9 +156,16 @@ host.addEventListener('message',({data:d})=>{
     if(mixer.owned && !d.owned || d.busy && !d.owned) $('audio').checked=false;
     if(pendingAudio && !d.busy && !d.owned) $('audio').checked=false;
     pendingAudio=false;
+    const groupChanged=(mixer.group||'')!==(d.group||'');
     mixer=d;
     $('mode').options[1].disabled=!d.group;
-    if($('mode').value==='group') mode();
+    // Prefer the current SonoBus session on first open, but never overwrite
+    // a deliberate New room or pasted link selection.
+    if(!room && !selectedModeByUser && d.group) $('mode').value='group';
+    if(!d.group && $('mode').value==='group'){
+      $('mode').value='new';selectedModeByUser=false;
+    }
+    if(groupChanged || $('mode').value==='group') mode();
     audioUI();
   } else if(d.kind==='apps'){
     const select=$('apps'), previous=select.value;
@@ -264,22 +273,41 @@ for(const key of Object.keys(sources)){
   $(key+'Send').onclick=()=>publish(key);
 }
 $('screenChoose').onclick=()=>preview('screen');
-function mode(){
-  const m=$('mode').value;
-  $('url').hidden=m!=='link';
-  $('join').textContent=m==='new'?'Create room':'Join';
-  $('hint').textContent=m==='new'?'':
-    m==='group'?'Shared room '+groupName()+'. Anyone who knows the room name can join. Your SonoBus password does not apply.':
-    '';
-}
 function groupName(){return ('SB_'+mixer.group).replace(/\W+/g,'_').slice(0,30);}
-$('mode').onchange=mode;
+function groupConfig(){return mixer.group?{name:groupName(),server:defaultServer}:null;}
+function mode(){
+  const m=$('mode').value, g=groupConfig(), automatic=m==='group' && !!g;
+  const url=$('url');
+  url.hidden=m==='new';
+  url.readOnly=automatic;
+  url.setAttribute('aria-label',automatic?'Current SonoBus group video link':'VDO.Ninja link');
+  const value=automatic?linkFor(g):m==='link'?customLink:'';
+  if(url.value!==value)url.value=value;
+  url.title=automatic?value:'';
+  $('groupCopy').hidden=!automatic;
+  $('join').disabled=m==='group'&&!g;
+  $('join').textContent=m==='new'?'Create room':'Join';
+  $('hint').textContent=automatic?
+    'Shared room '+g.name+'. Anyone who knows the room name can join. Your SonoBus password does not apply.':'';
+}
+$('mode').onchange=()=>{selectedModeByUser=true;mode();};
+$('url').oninput=()=>{if($('mode').value==='link')customLink=$('url').value;};
 $('url').onkeydown=e=>{if(e.key==='Enter')join();};
+$('groupCopy').onclick=()=>{
+  const g=groupConfig();
+  if($('mode').value==='group' && g){
+    send('copy:'+linkFor(g));
+    note('Group video link copied. Share it privately.');
+  }
+};
 function config(){
   const m=$('mode').value;
-  const r={server:'wss.vdo.ninja',mine:new Set(),seen:new Set(),tiles:new Map()};
+  const r={server:defaultServer,mine:new Set(),seen:new Set(),tiles:new Map()};
   if(m==='new'){r.name='SB_'+randomID();r.password=randomID();}
-  else if(m==='group' && mixer.group)r.name=groupName();
+  else if(m==='group'){
+    const g=groupConfig();if(!g)throw Error('Join a SonoBus group first.');
+    Object.assign(r,g);
+  }
   else{
     const link=new URL($('url').value.trim());
     if(link.origin!=='https://vdo.ninja')throw Error();
@@ -312,7 +340,7 @@ function leave(){
   const r=room;room=null;
   stop('camera');stop('screen');
   if(r){disconnect(r.rx);for(const tile of r.tiles.values())removeTile(tile);}
-  $('url').value='';paint();note('Video disconnected. SonoBus audio stays connected.');
+  mode();paint();note('Video disconnected. SonoBus audio stays connected.');
 }
 $('leave').onclick=leave;
 async function join(){
