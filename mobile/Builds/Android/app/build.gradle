@@ -16,8 +16,8 @@ android {
 
     defaultConfig {
         applicationId "com.sonosaurus.sonobus.studio"
-        versionCode 87
-        versionName "1.7.2-studio.41"
+        versionCode 88
+        versionName "1.7.2-studio.42"
         minSdkVersion    24
         targetSdkVersion 33
         externalNativeBuild {
